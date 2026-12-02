@@ -23,7 +23,7 @@ const LEG_PARTS = /UpperLeg|LowerLeg|Foot|Toes/
 const DEFAULTS = {
   // gravity is in model units/s^2 with a 1.6 m tall model ≈ 20 units, so these
   // are small on purpose: hair should mostly hold its shape, a skirt should fall
-  hair: { stiffness: 9, drag: 0.5, gravity: 2 },
+  hair: { stiffness: 14, drag: 0.6, gravity: 2 },
   skirt: { stiffness: 38, drag: 0.62, gravity: 7 },
   sleeve: { stiffness: 17, drag: 0.5, gravity: 2 },
   other: { stiffness: 12, drag: 0.5, gravity: 2 },
@@ -342,7 +342,8 @@ export function createSpringSolver(THREE, rig, bones) {
   const toDir = new Vector3()
 
   const joints = []
-  for (const chain of rig.chains) {
+  rig.chains.forEach((chain, chainIndex) => {
+    chain.phase = chainIndex * 0.73
     for (const def of chain.joints) {
       joints.push({
         def,
@@ -354,11 +355,10 @@ export function createSpringSolver(THREE, rig, bones) {
         previous: new Vector3(),
         prevHead: new Vector3(),
         prevQuat: new Quaternion(),
-        phase: joints.length * 0.73,
         restLocal: bones[def.bone] ? bones[def.bone].quaternion.clone() : new Quaternion(),
       })
     }
-  }
+  })
 
   const colliders = rig.colliders.map(col => ({
     ...col,
@@ -373,8 +373,9 @@ export function createSpringSolver(THREE, rig, bones) {
     stats: rig.stats,
     moving: false,
     debug: [],
-    /** Gentle idle breeze (model units/s^2) so hair keeps living while the body is still. */
-    wind: 20,
+    /** Optional idle breeze (model units/s^2). Off by default: a constant force on
+     *  every joint makes long hair wander, which reads as "the hair is floating". */
+    wind: 0,
     clock: 0,
 
     reset() {
@@ -438,9 +439,12 @@ export function createSpringSolver(THREE, rig, bones) {
         b.copy(j.current).add(a)
         b.y -= j.def.gravity * step * step
         if (this.wind && !j.chain.lower) {
+          // one phase per CHAIN, not per joint: joints pushed in different
+          // directions make a chain snake, which looks like the hair is alive
+          // in the wrong way
           const w = this.wind * step * step
-          b.x += Math.sin(this.clock * 0.9 + j.phase) * w
-          b.z += Math.cos(this.clock * 0.63 + j.phase * 1.3) * w * 0.7
+          b.x += Math.sin(this.clock * 0.9 + j.chain.phase) * w
+          b.z += Math.cos(this.clock * 0.63 + j.chain.phase * 1.3) * w * 0.7
         }
 
         // 3. spring toward the rest direction of the PARENT frame
