@@ -144,6 +144,7 @@ state.pose.fore.y = numParam('forey', state.pose.fore.y)
 state.pose.fore.z = numParam('forez', state.pose.fore.z)
 state.faceYaw = numParam('faceyaw', state.faceYaw)
 state.lookY = numParam('looky', 0)
+state.zoom = Math.max(0.2, numParam('zoom', 1))
 
 window.__mmd = state
 
@@ -500,30 +501,24 @@ function morphIndex(names) {
 }
 
 /**
- * Which morph targets actually move vertices. MMDLoader builds a target for
- * every morph in the file, including bone / material / UV morphs that draw
- * nothing; driving those would silently do nothing (and would keep an emotion
- * button alive that has no effect).
+ * How far one morph moves the mesh. MMDLoader builds a target for every morph in
+ * the file, including bone / material / UV morphs that draw nothing; driving
+ * those would silently do nothing (and would keep an emotion button alive that
+ * has no effect). The full scan is fine because we only do it for the handful of
+ * morphs the recipes actually picked.
  */
-function morphAmplitudes(mesh, targets) {
+function morphAmplitude(mesh, index) {
   const geo = mesh.geometry
   const base = geo.attributes.position.array
-  const attrs = geo.morphAttributes.position || []
-  const verts = base.length / 3
-  const stride = Math.max(1, Math.floor(verts / 1200))
-  const out = new Float32Array(targets.length)
-  for (let i = 0; i < targets.length; i++) {
-    const arr = attrs[i] && attrs[i].array
-    if (!arr) continue
-    let max = 0
-    for (let v = 0; v < verts; v += stride) {
-      const k = v * 3
-      const d = Math.abs(arr[k] - base[k]) + Math.abs(arr[k + 1] - base[k + 1]) + Math.abs(arr[k + 2] - base[k + 2])
-      if (d > max) max = d
-    }
-    out[i] = max
+  const attr = geo.morphAttributes.position && geo.morphAttributes.position[index]
+  const arr = attr && attr.array
+  if (!arr) return 0
+  let max = 0
+  for (let k = 0; k < base.length; k += 1) {
+    const d = Math.abs(arr[k] - base[k])
+    if (d > max) max = d
   }
-  return out
+  return max
 }
 
 /** Sparse per-vertex deltas for one morph, used to detect double-applied faces. */
@@ -653,13 +648,27 @@ function start(item) {
       // Expressions are resolved against the morphs this model really has, so a
       // different PMX keeps its button set and each emotion lands on the whole
       // face (brow + eyes + mouth) instead of a single panel.
-      const amplitudes = morphAmplitudes(mesh, targets)
-      const visible = []
-      targets.forEach((m, i) => {
-        if (m && m.name && amplitudes[i] > 1e-5) visible.push({ name: m.name, index: i })
-      })
-      const resolved = resolveEmotions(visible, morphDeltaSampler(mesh))
+      const sampler = morphDeltaSampler(mesh)
+      const resolved = resolveEmotions(
+        targets.map((m, i) => ({ name: m && m.name ? m.name : 'morph' + i, index: i })),
+        sampler,
+      )
+      const ampCache = new Map()
+      const ampsOf = index => {
+        if (!ampCache.has(index)) ampCache.set(index, morphAmplitude(mesh, index))
+        return ampCache.get(index)
+      }
+      const nameOf = new Map()
+      targets.forEach((m, i) => { if (m && m.name) nameOf.set(i, m.name) })
       state.emotions = resolved.entries
+        .map(entry => {
+          for (const index of [...entry.weights.keys()]) {
+            if (ampsOf(index) <= 1e-5) entry.weights.delete(index)
+          }
+          entry.used = [...entry.weights.keys()].map(index => nameOf.get(index)).filter(Boolean)
+          return entry
+        })
+        .filter(entry => entry.weights.size || !entry.used.length)
       state.blinkIdx = morphIndex(['まばたき', 'blink', '瞬き'])
       state.surpriseIdx = morphIndex(['びっくり'])
       state.smileIdx = morphIndex(['にこり', '笑い', '笑い目'])

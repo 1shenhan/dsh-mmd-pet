@@ -355,6 +355,7 @@ export function createSpringSolver(THREE, rig, bones) {
         prevHead: new Vector3(),
         prevQuat: new Quaternion(),
         phase: joints.length * 0.73,
+        restLocal: bones[def.bone] ? bones[def.bone].quaternion.clone() : new Quaternion(),
       })
     }
   }
@@ -380,6 +381,9 @@ export function createSpringSolver(THREE, rig, bones) {
       for (const j of joints) {
         const bone = j.bone
         if (!bone) continue
+        // put the bone back first: reset() is called after a teleport, and a
+        // stale spring pose would otherwise stay baked into the mesh
+        bone.quaternion.copy(j.restLocal)
         bone.updateWorldMatrix(true, false)
         head.setFromMatrixPosition(bone.matrixWorld)
         qParent.identity()
