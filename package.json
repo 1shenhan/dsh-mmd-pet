@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.1.0",
-  "description": "Dock an MMD (PMX) character in the DeepSeek Harness right sidebar: idle breathing, pointer follow, expressions, actions, VMD motions and optional rigid-body physics.",
+  "version": "0.0.1",
+  "description": "0.0.1 测试版 / test release — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. 功能仍在完善，即将再次更新 (full feature set lands in the next update).",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
@@ -49,5 +49,16 @@
         "@deepseek-ai/dsh-client-ui-sidebar-right"
       ]
     }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aifli/dsh-mmd-pet.git"
+  },
+  "homepage": "https://github.com/aifli/dsh-mmd-pet#readme",
+  "bugs": {
+    "url": "https://github.com/aifli/dsh-mmd-pet/issues"
   }
 }

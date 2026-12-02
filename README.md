@@ -1,5 +1,12 @@
 # dsh-mmd-pet
 
+> **0.0.1 测试版 · test release**
+>
+> 这是首个测试发布，用来验证打包与安装链路；完整功能、文档和稳定性修复**即将再次更新**。
+> This is an early test release to validate packaging and installation. A fuller version is coming in the next update — expect rough edges in 0.0.1.
+>
+> 安装：`dsh plugin --profile desktop add dsh-mmd-pet`（装完需重启 DSH）。
+
 Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as a small companion: she breathes, follows your pointer, reacts when clicked, answers your session state, and can dance to real `.vmd` motions.
 
 > Built for [DeepSeek Harness](https://github.com/anywhere-labs/deepseek-harness-desktop) Desktop 0.2.2+ — a Web client plugin plus a tiny host half that serves local model files.
