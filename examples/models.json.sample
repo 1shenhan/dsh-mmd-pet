@@ -1,0 +1,15 @@
+{
+  "models": [
+    {
+      "id": "chisa-swim",
+      "title": "千咲·泳装",
+      "path": "models/chisa-swim/千咲.pmx",
+      "pose": { "out": 0.28, "fwd": 0.46 }
+    },
+    {
+      "id": "lily",
+      "title": "莉莉",
+      "path": "models/lily/莉莉.pmx"
+    }
+  ]
+}

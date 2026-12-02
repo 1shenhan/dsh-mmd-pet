@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "MMD 伙伴",
+    "description": "在右侧栏停靠一个 MMD（PMX）人物：待机呼吸、跟随鼠标、点一下有反应。模型和贴图放在本地目录，由插件自带的静态路由提供。",
+    "detail": "docs/DETAIL.md"
+  },
+  "sidebar": {
+    "title": "千咲"
+  }
+}

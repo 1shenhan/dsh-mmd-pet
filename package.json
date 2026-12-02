@@ -1,0 +1,53 @@
+{
+  "name": "dsh-mmd-pet",
+  "version": "0.1.0",
+  "description": "Dock an MMD (PMX) character in the DeepSeek Harness right sidebar: idle breathing, pointer follow, expressions, actions, VMD motions and optional rigid-body physics.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Aifli",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mmd",
+    "pmx",
+    "vmd",
+    "three.js",
+    "desktop-pet",
+    "companion",
+    "sidebar"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "stage",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

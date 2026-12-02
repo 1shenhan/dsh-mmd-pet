@@ -1,0 +1,1245 @@
+/**
+ * dsh-mmd-pet stage.
+ *
+ * Renders one PMX model inside the sidebar tab and drives it procedurally:
+ *   - idle: breathing, pointer-follow, procedural hair/skirt sway, blinking
+ *   - expressions: morph weights from the model's own morph list
+ *   - actions: short scripted timelines; ♫ motions play a real .vmd clip
+ *   - physics: ammo.js + MMDAnimationHelper, only while a .vmd is playing
+ *
+ * Everything is optional-guarded: a missing rig part or asset degrades to a
+ * simpler behaviour instead of breaking the page.
+ */
+import * as THREE from 'three'
+import { MMDLoader } from './lib/loaders/MMDLoader.js'
+import { MMDAnimationHelper } from './lib/animation/MMDAnimationHelper.js'
+
+const params = new URLSearchParams(location.search)
+const modelId = params.get('model') || ''
+const DEBUG = params.get('debug') === '1'
+
+const canvas = document.getElementById('c')
+const hud = document.getElementById('hud')
+const sayEl = document.getElementById('say')
+const statusEl = document.getElementById('status')
+const statusText = document.getElementById('statusText')
+const statusDetail = document.getElementById('statusDetail')
+
+function progress(text, detail) {
+  if (!statusEl) return
+  statusEl.classList.remove('done', 'error')
+  if (statusText) statusText.textContent = text
+  if (statusDetail) statusDetail.textContent = detail || ''
+}
+
+function fail(message, detail) {
+  if (typeof window.__mmdFail === 'function') return window.__mmdFail(message, detail)
+  progress(message, detail)
+  if (statusEl) statusEl.classList.add('error')
+}
+
+function ready() {
+  if (statusEl) statusEl.classList.add('done')
+}
+
+function boot() {
+  return new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
+}
+
+let renderer
+try {
+  renderer = boot()
+} catch (error) {
+  fail('这个页面拿不到 WebGL', String(error && error.message ? error.message : error))
+  throw error
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
+renderer.setClearColor(0x000000, 0)
+
+window.addEventListener('error', event => {
+  fail('脚本出错', String(event.message || event.error || ''))
+})
+
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 2000)
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x5a5f78, 1.15))
+const key = new THREE.DirectionalLight(0xffffff, 1.35)
+key.position.set(4, 9, 7)
+scene.add(key)
+const rim = new THREE.DirectionalLight(0xbfd4ff, 0.55)
+rim.position.set(-6, 4, -6)
+scene.add(rim)
+scene.add(new THREE.AmbientLight(0xffffff, 0.35))
+
+const pivot = new THREE.Group()
+scene.add(pivot)
+
+const state = {
+  ready: false,
+  mesh: null,
+  bones: new Map(),
+  rest: new Map(),
+  morphs: new Map(),
+  influences: null,
+  height: 1,
+  center: new THREE.Vector3(),
+  yaw: 0,
+  yawTarget: 0,
+  roll: 0,
+  rollTarget: 0,
+  pitch: 0,
+  pitchTarget: 0,
+  panX: 0,
+  panY: 0,
+  offsetZ: 0,
+  zoom: 1,
+  pointer: { x: 0, y: 0 },
+  pointerRaw: { x: 0, y: 0 },
+  reaction: 0,
+  reactionKind: 0,
+  blink: 0,
+  nextBlink: 2.5,
+  mood: 'idle',
+  shake: 0,
+  action: null,
+  motionActive: false,
+  idlePhysics: false,
+  physicsIdle: false,
+  usingHelper: false,
+  extraYaw: 0,
+  extraY: 0,
+  faceYaw: 0,
+  expression: 'neutral',
+  expressionIndexes: new Set(),
+  pose: {
+    drop: 0.86,
+    swing: 0.3,
+    arm: { x: 0.26, y: -1, z: 0.3 },
+    fore: { x: -0.46, y: -0.1, z: 0.88 },
+  },
+  t0: performance.now(),
+}
+
+const numParam = (key, fallback) => {
+  const value = Number.parseFloat(params.get(key))
+  return Number.isFinite(value) ? value : fallback
+}
+state.pose.drop = numParam('drop', state.pose.drop)
+state.pose.swing = numParam('swing', state.pose.swing)
+state.pose.arm.x = numParam('armx', state.pose.arm.x)
+state.pose.arm.y = numParam('army', state.pose.arm.y)
+state.pose.arm.z = numParam('armz', state.pose.arm.z)
+state.pose.fore.x = numParam('forex', state.pose.fore.x)
+state.pose.fore.y = numParam('forey', state.pose.fore.y)
+state.pose.fore.z = numParam('forez', state.pose.fore.z)
+state.faceYaw = numParam('faceyaw', state.faceYaw)
+state.lookY = numParam('looky', 0)
+
+window.__mmd = state
+
+const SAYS = [
+  '嗯？叫我吗？',
+  '我一直在这里呀。',
+  '今天也要加油哦。',
+  '写代码累了就看看我吧。',
+  '这个 bug…我也看不懂。',
+  '要不要先喝口水？',
+]
+
+const EXPRESSIONS = [
+  { id: 'neutral', icon: '😐', label: '平静', morphs: {} },
+  { id: 'smile', icon: '🙂', label: '微笑', morphs: { 'にこり': 0.85, 'にこり左': 0.85, 'にこり右': 0.85 } },
+  { id: 'laugh', icon: '😄', label: '开心', morphs: { '笑い': 0.9, '笑い左': 0.9, '笑い右': 0.9 } },
+  { id: 'surprise', icon: '😮', label: '惊讶', morphs: { 'びっくり': 0.9, 'びっくり左': 0.9, 'びっくり右': 0.9 } },
+  { id: 'angry', icon: '😠', label: '生气', morphs: { '怒り': 0.8, '怒り左': 0.8, '怒り右': 0.8 } },
+  { id: 'sad', icon: '😢', label: '难过', morphs: { '悲しい目': 0.8, '悲しい目左': 0.8, '悲しい目右': 0.8, '涙': 0.5 } },
+  { id: 'shy', icon: '😳', label: '害羞', morphs: { '照れ': 0.42, '照れ2': 0.28 } },
+  { id: 'wink', icon: '😉', label: '眨眼', morphs: { 'ウィンク': 0.9 } },
+  { id: 'star', icon: '🤩', label: '星星眼', morphs: { '星目': 0.85, '星目2': 0.6 } },
+]
+
+const ACTIONS = [
+  { id: 'wave', icon: '👋', label: '招手', duration: 2400, say: '嗨～' },
+  { id: 'nod', icon: '🙂', label: '点头', duration: 1200 },
+  { id: 'shake', icon: '🙅', label: '摇头', duration: 1200 },
+  { id: 'bow', icon: '🙇', label: '鞠躬', duration: 1700 },
+  { id: 'spin', icon: '🌀', label: '转圈', duration: 1600 },
+  { id: 'jump', icon: '⤴', label: '跳一下', duration: 900 },
+  { id: 'stretch', icon: '🙆', label: '伸懒腰', duration: 2200 },
+]
+
+function resetPhysics() {
+  state.physAcc = 0
+  if (!helper) return
+  try {
+    if (state.restBones) {
+      for (const item of state.restBones) {
+        item.bone.position.copy(item.position)
+        item.bone.quaternion.copy(item.quaternion)
+      }
+      state.mesh.updateMatrixWorld(true)
+    }
+    for (const item of helper.objects || []) {
+      if (item && item.physics) item.physics.reset()
+    }
+  } catch (error) {
+    void error
+  }
+}
+
+function transformsMoving() {
+  return Math.abs(state.yawTarget - state.yaw) > 0.004
+    || Math.abs(state.rollTarget - state.roll) > 0.004
+    || Math.abs(state.pitchTarget - state.pitch) > 0.004
+}
+
+function stepPhysics(dt) {
+  if (!helper) return
+  // Moving the whole model teleports every kinematic body; stepping while it moves
+  // pumps energy into the simulated hair, so the simulation pauses until it settles.
+  if (state.drag || transformsMoving()) {
+    state.physAcc = 0
+    return
+  }
+  state.physAcc = Math.min((state.physAcc || 0) + dt, 0.12)
+  const step = 1 / 65
+  let steps = 0
+  while (state.physAcc >= step && steps < 2) {
+    helper.update(step)
+    state.physAcc -= step
+    steps += 1
+  }
+}
+
+function playAction(id) {
+  const found = ACTIONS.find(item => item.id === id)
+  if (!found) return
+  if (state.motionActive) stopMotion()
+  state.action = { id: found.id, start: performance.now(), duration: found.duration }
+  if (found.say) say(found.say, 1800)
+}
+
+let motionMixer = null
+let motionAction = null
+let helper = null
+let ammoLoading = null
+let ammoReady = false
+
+function loadAmmo() {
+  if (ammoReady) return Promise.resolve()
+  if (ammoLoading) return ammoLoading
+  ammoLoading = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = './lib/ammo.wasm.js'
+    script.onload = () => {
+      try {
+        Ammo().then(lib => {
+          window.Ammo = lib
+          ammoReady = true
+          resolve()
+        }).catch(reject)
+      } catch (error) {
+        reject(error)
+      }
+    }
+    script.onerror = () => reject(new Error('ammo.js 加载失败'))
+    document.head.append(script)
+  })
+  return ammoLoading
+}
+
+function stopMotion() {
+  state.motionActive = false
+  state.motionStarted = 0
+  if (helper && state.usingHelper) {
+    try {
+      helper.remove(state.mesh)
+    } catch (error) {
+      void error
+    }
+  }
+  state.usingHelper = false
+  if (motionAction) {
+    motionAction.stop()
+    motionAction = null
+  }
+  // A finished clip leaves the rig on its last frame; put it back on the rest pose
+  // so the procedural idle takes over cleanly.
+  resetPhysics()
+  enableIdlePhysics()
+}
+
+function setIdleBodyFilter(hairOnly) {
+  if (!state.mesh || !state.mesh.geometry.userData.MMD) return
+  const MMD = state.mesh.geometry.userData.MMD
+  if (!state.physicsBackup) {
+    state.physicsBackup = { bodies: MMD.rigidBodies, constraints: MMD.constraints }
+  }
+  const backup = state.physicsBackup
+  if (!hairOnly) {
+    MMD.rigidBodies = backup.bodies
+    MMD.constraints = backup.constraints
+    return
+  }
+  const bones = state.mesh.skeleton.bones
+  const keep = []
+  const remap = new Map()
+  backup.bodies.forEach((rb, index) => {
+    const bone = bones[rb.boneIndex]
+    const name = bone ? bone.name : ''
+    if (/Dress|Skirt|Cloth|スカート|裙/i.test(name)) return
+    remap.set(index, keep.length)
+    keep.push(rb)
+  })
+  const constraints = []
+  for (const constraint of backup.constraints) {
+    const a = remap.get(constraint.rigidBodyIndex1)
+    const b = remap.get(constraint.rigidBodyIndex2)
+    if (a === undefined || b === undefined) continue
+    constraints.push({ ...constraint, rigidBodyIndex1: a, rigidBodyIndex2: b })
+  }
+  MMD.rigidBodies = keep
+  MMD.constraints = constraints
+}
+
+function enableIdlePhysics() {
+  if (!state.physicsIdle) return
+  if (!ammoReady || !helper || !state.mesh || state.motionActive) return
+  try {
+    setIdleBodyFilter(true)
+    helper.add(state.mesh, { physics: true })
+    state.idlePhysics = true
+  } catch (error) {
+    state.idlePhysics = false
+  }
+}
+
+function playMotion(url) {
+  if (!state.mesh || !url) return
+  if (state.action) state.action = null
+  if (!motionMixer) motionMixer = new THREE.AnimationMixer(state.mesh)
+  progress('加载动作…', url)
+  loader.loadAnimation(url, state.mesh, clip => {
+    ready()
+    // MMD clips address bones as ".bones[NAME]", which no scene node answers.
+    for (const track of clip.tracks) {
+      const match = /^\.bones\[(.+)\]\.(.+)$/.exec(track.name)
+      if (match) track.name = match[1] + '.' + match[2]
+    }
+    stopMotion()
+    state.motionDuration = clip.duration
+    state.motionStarted = performance.now()
+    state.motionActive = true
+    state.usingHelper = false
+
+    loadAmmo().then(() => {
+      if (!helper) helper = new MMDAnimationHelper({ afterglow: 2.0, sync: false })
+      if (state.idlePhysics) {
+        helper.remove(state.mesh)
+        state.idlePhysics = false
+      }
+      setIdleBodyFilter(false)
+      helper.add(state.mesh, { animation: clip, physics: true })
+      state.usingHelper = true
+    }).catch(error => {
+      void error
+      if (!motionMixer) motionMixer = new THREE.AnimationMixer(state.mesh)
+      motionAction = motionMixer.clipAction(clip)
+      motionAction.reset()
+      motionAction.setLoop(THREE.LoopOnce, 1)
+      motionAction.clampWhenFinished = true
+      motionAction.play()
+    })
+  }, undefined, error => {
+    fail('动作加载失败', String(error && error.message ? error.message : error) + '\n' + url)
+  })
+}
+
+function buildMotionBar(motions) {
+  const bar = document.getElementById('motions')
+  if (!bar) return
+  bar.innerHTML = ''
+  if (!motions || !motions.length) return
+  for (const motion of motions) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = '♫'
+    button.title = motion.title || motion.id
+    button.addEventListener('click', () => playMotion(motion.url))
+    bar.append(button)
+  }
+}
+
+function log(text) {
+  if (!DEBUG) return
+  hud.style.display = 'block'
+  hud.textContent = text
+}
+
+function say(text, ms = 2600) {
+  sayEl.textContent = text
+  sayEl.classList.add('on')
+  clearTimeout(say._t)
+  say._t = setTimeout(() => sayEl.classList.remove('on'), ms)
+}
+
+function boneNameMap(mesh) {
+  const map = new Map()
+  const bones = mesh.skeleton && mesh.skeleton.bones ? mesh.skeleton.bones : []
+  for (const bone of bones) {
+    if (!map.has(bone.name)) map.set(bone.name, bone)
+  }
+  return map
+}
+
+const BONE_ALIASES = {
+  head: ['頭', '头', 'head'],
+  neck: ['首', 'neck'],
+  upper: ['上半身2', '上半身', 'upper'],
+  spine: ['上半身', '上半身1', 'spine'],
+  center: ['センター', 'center'],
+  armL: ['左腕', 'arm_L'],
+  armR: ['右腕', 'arm_R'],
+  elbowL: ['左ひじ', '左肘'],
+  elbowR: ['右ひじ', '右肘'],
+  wristL: ['左手首'],
+  wristR: ['右手首'],
+}
+
+function pick(map, key) {
+  for (const name of BONE_ALIASES[key] || []) {
+    const bone = map.get(name)
+    if (bone) return bone
+  }
+  return null
+}
+
+const _v1 = new THREE.Vector3()
+const _v2 = new THREE.Vector3()
+const _target = new THREE.Vector3()
+const _q1 = new THREE.Quaternion()
+const _q2 = new THREE.Quaternion()
+const _q3 = new THREE.Quaternion()
+
+function restAim(bone, child) {
+  if (!bone || !child) return null
+  bone.updateWorldMatrix(true, false)
+  child.updateWorldMatrix(true, false)
+  const quat = new THREE.Quaternion()
+  bone.getWorldQuaternion(quat)
+  bone.getWorldPosition(_v1)
+  child.getWorldPosition(_v2)
+  const dir = _v2.clone().sub(_v1)
+  if (dir.lengthSq() < 1e-8) return null
+  return { quat, dir: dir.normalize() }
+}
+
+function aim(bone, rest, target) {
+  if (!bone || !rest) return
+  const parent = bone.parent
+  if (!parent) return
+  parent.getWorldQuaternion(_q1)
+  // Work in the model's own frame (after yaw and roll) so the pose follows every tilt.
+  if (state.mesh) state.mesh.getWorldQuaternion(_q3)
+  else _q3.copy(pivot.quaternion)
+  _q1.premultiply(_q3.invert())
+  const delta = new THREE.Quaternion().setFromUnitVectors(rest.dir, _v2.copy(target).normalize())
+  _q2.copy(rest.quat)
+  delta.multiply(_q2)
+  bone.quaternion.copy(_q1.invert().multiply(delta))
+}
+
+function setExpression(id) {
+  const found = EXPRESSIONS.find(item => item.id === id)
+  if (!found) return
+  state.expression = found.id
+  const weights = new Map()
+  for (const [name, weight] of Object.entries(found.morphs)) {
+    const index = state.morphs.get(name)
+    if (index !== undefined) weights.set(index, weight)
+  }
+  state.expressionIndexes = weights
+  const bar = document.getElementById('faces')
+  if (bar) {
+    for (const button of bar.querySelectorAll('button')) {
+      button.classList.toggle('active', button.dataset.expression === found.id)
+    }
+  }
+}
+
+function buildExpressionBar() {
+  const bar = document.getElementById('faces')
+  if (!bar) return
+  bar.innerHTML = ''
+  const usable = EXPRESSIONS.filter(item => Object.keys(item.morphs).length === 0 || Object.keys(item.morphs).some(name => state.morphs.has(name)))
+  if (!usable.length) return
+  for (const item of usable) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = item.icon
+    button.title = item.label
+    button.dataset.expression = item.id
+    button.addEventListener('click', () => setExpression(item.id))
+    bar.append(button)
+  }
+  bar.classList.add('on')
+  setExpression('neutral')
+}
+
+function morphIndex(names) {
+  for (const name of names) {
+    const i = state.morphs.get(name)
+    if (i !== undefined) return i
+  }
+  return -1
+}
+
+const loader = new MMDLoader()
+let modelUrl = ''
+
+async function resolveModel() {
+  progress('读取模型清单…')
+  const res = await fetch('/mmd-pet/api/manifest', { cache: 'no-store' })
+  if (!res.ok) throw new Error('清单请求失败 HTTP ' + res.status)
+  const data = await res.json()
+  const list = data.models || []
+  if (!list.length) throw new Error('models.json 里没有模型')
+  state.motions = data.motions || []
+  buildMotionBar(state.motions)
+  buildPicker(list)
+  const item = list.find(m => m.id === modelId) || list[0]
+  return item
+}
+
+function buildPicker(list) {
+  if (list.length < 2) return
+  const bar = document.createElement('div')
+  bar.style.cssText = 'position:fixed;left:8px;top:8px;z-index:5;font:12px ui-sans-serif,system-ui,"Microsoft YaHei",sans-serif;'
+  const select = document.createElement('select')
+  select.style.cssText = 'padding:2px 6px;border-radius:6px;border:1px solid rgba(127,127,127,.35);background:rgba(255,255,255,.8);color:#222;font:inherit;cursor:pointer;'
+  for (const model of list) {
+    const option = document.createElement('option')
+    option.value = model.id
+    option.textContent = model.title || model.id
+    if (model.id === modelId) option.selected = true
+    select.append(option)
+  }
+  select.addEventListener('change', () => {
+    const next = new URL(location.href)
+    next.searchParams.set('model', select.value)
+    location.replace(next.toString())
+  })
+  bar.append(select)
+  document.body.append(bar)
+}
+
+function fit(mesh) {
+  mesh.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(mesh)
+  const size = new THREE.Vector3()
+  box.getSize(size)
+  state.height = Math.max(size.y, 0.001)
+  state.center.set((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2)
+
+  pivot.position.set(-state.center.x, -state.center.y, -state.center.z)
+  state.radius = Math.max(size.x, size.y) * 0.5
+
+  const fov = THREE.MathUtils.degToRad(camera.fov)
+  const dist = (state.height * 0.5) / Math.tan(fov / 2) * 1.12
+  camera.position.set(0, state.height * 0.58, dist)
+  camera.lookAt(0, state.height * (state.lookY || 0.56), 0)
+  state.baseDist = dist
+}
+
+function start(item) {
+  modelUrl = item.url
+  if (item.pose && typeof item.pose === 'object') {
+    for (const key of ['drop', 'swing']) {
+      const value = Number(item.pose[key])
+      if (Number.isFinite(value)) state.pose[key] = value
+    }
+    for (const key of ['arm', 'fore']) {
+      const dir = item.pose[key]
+      if (dir && typeof dir === 'object') Object.assign(state.pose[key], dir)
+    }
+  }
+  progress('加载 ' + (item.title || item.id) + '…', item.url)
+  loader.load(
+    modelUrl,
+    mesh => {
+      state.mesh = mesh
+      state.bones = boneNameMap(mesh)
+      state.centerBase = (pick(state.bones, 'center') || { position: { y: 0 } }).position.y
+      for (const [name, bone] of state.bones) {
+        const rest = bone.quaternion.clone()
+        state.rest.set(bone, rest)
+        bone.userData.restQuat = rest
+      }
+      state.refs = {
+        upper: pick(state.bones, 'upper'),
+        neck: pick(state.bones, 'neck'),
+        head: pick(state.bones, 'head'),
+        center: pick(state.bones, 'center'),
+        armL: pick(state.bones, 'armL'),
+        armR: pick(state.bones, 'armR'),
+        elbowL: pick(state.bones, 'elbowL'),
+        elbowR: pick(state.bones, 'elbowR'),
+      }
+      const targets = mesh.geometry.morphTargets || []
+      targets.forEach((m, i) => {
+        if (m && m.name) state.morphs.set(m.name, i)
+      })
+      state.influences = mesh.morphTargetInfluences || null
+      state.blinkIdx = morphIndex(['まばたき', 'blink'])
+      state.surpriseIdx = morphIndex(['びっくり'])
+      state.smileIdx = morphIndex(['にこり', '笑い'])
+
+      mesh.rotation.y = state.faceYaw
+      pivot.add(mesh)
+      fit(mesh)
+
+      const tilt = new THREE.Group()
+      tilt.position.y = state.height * 0.5
+      pivot.add(tilt)
+      tilt.add(mesh)
+      mesh.position.y = -state.height * 0.5
+      state.tilt = tilt
+      state.restBones = [...state.bones.values()].map(bone => ({
+        bone,
+        position: bone.position.clone(),
+        quaternion: bone.quaternion.clone(),
+      }))
+      state.swayBones = state.restBones
+        .filter(item => /Hair|Tail|Skirt|Dress|スカート|髪/i.test(item.bone.name))
+        .slice(0, 90)
+      mesh.updateMatrixWorld(true)
+
+      const armL = pick(state.bones, 'armL')
+      const armR = pick(state.bones, 'armR')
+      const elbowBoneL = pick(state.bones, 'elbowL')
+      const elbowBoneR = pick(state.bones, 'elbowR')
+      const wristL = pick(state.bones, 'wristL')
+      const wristR = pick(state.bones, 'wristR')
+      state.armBones = { L: armL, R: armR, FL: elbowBoneL, FR: elbowBoneR }
+      state.armRest = {
+        L: restAim(armL, elbowBoneL),
+        R: restAim(armR, elbowBoneR),
+        FL: restAim(elbowBoneL, wristL),
+        FR: restAim(elbowBoneR, wristR),
+      }
+      if (!state.armRest.L || !state.armRest.R) state.armBones = null
+      state.ready = true
+      ready()
+      buildExpressionBar()
+      log([
+        'model: ' + (item.title || item.id),
+        'bones: ' + state.bones.size,
+        'morphs: ' + state.morphs.size + ' / influences ' + (state.influences ? state.influences.length : 0),
+        'height: ' + state.height.toFixed(2),
+        'blink: ' + (state.blinkIdx >= 0 ? 'yes' : 'no'),
+      ].join('\n'))
+      parent.postMessage({ type: 'mmd-pet:ready', id: item.id }, '*')
+      say('你好，我是' + (item.title || '千咲') + '。', 3000)
+    },
+    xhr => {
+      if (xhr.total) progress('加载 ' + Math.round(xhr.loaded / xhr.total * 100) + '%', item.url)
+    },
+    err => {
+      const message = err && err.message ? err.message : String(err)
+      log('load error: ' + message)
+      fail('模型加载失败', message + '\n' + item.url)
+      parent.postMessage({ type: 'mmd-pet:error', message }, '*')
+    },
+  )
+}
+
+const tmpQ = new THREE.Quaternion()
+const tmpE = new THREE.Euler()
+
+function rotateBone(bone, x, y, z) {
+  if (!bone) return
+  const rest = bone.userData.restQuat
+  if (!rest) return
+  tmpE.set(x, y, z)
+  tmpQ.setFromEuler(tmpE)
+  bone.quaternion.copy(rest).multiply(tmpQ)
+}
+
+function tick() {
+  const now = performance.now()
+  const t = (now - state.t0) / 1000
+  const dt = Math.min(0.1, (now - (state.last || now)) / 1000)
+  state.last = now
+
+  if (state.ready && state.motionActive) {
+    if (state.usingHelper && helper) {
+      stepPhysics(dt)
+      if (performance.now() - state.motionStarted > (state.motionDuration || 0) * 1000 + 150) stopMotion()
+    } else if (motionMixer && motionAction) {
+      motionMixer.update(dt)
+      const clip = motionAction.getClip()
+      if (motionAction.time >= clip.duration - 1e-3 || !motionAction.isRunning()) stopMotion()
+    }
+  }
+
+  if (state.ready && !state.motionActive) {
+    const p = state.pointer
+    p.x += (state.pointerRaw.x - p.x) * 0.18
+    p.y += (state.pointerRaw.y - p.y) * 0.18
+    const breath = Math.sin(t * 1.6) * 0.02
+    const sway = Math.sin(t * 0.6) * 0.042
+    const bob = Math.sin(t * 1.6) * 0.006
+
+    const { upper, neck, head, center, armL, armR, elbowL, elbowR } = state.refs || {}
+
+    let reactX = 0, reactY = 0, reactZ = 0, jump = 0
+    let actUpperX = 0, actHeadX = 0, actHeadY = 0, armOverride = null
+    state.extraYaw = 0
+    state.extraY = 0
+
+    if (state.action) {
+      const elapsed = now - state.action.start
+      const k = elapsed / state.action.duration
+      if (k >= 1) {
+        state.action = null
+      } else {
+        const ease = Math.sin(Math.PI * Math.min(1, k))
+        const id = state.action.id
+        if (id === 'wave') {
+          armOverride = {
+            R: {
+              arm: [-0.9, 0.12, 0.1],
+              fore: [-0.1 + Math.sin(elapsed / 85) * 0.26, 0.62, 0.35],
+            },
+          }
+          actHeadY = -0.2 * ease
+          actHeadX = -0.06 * ease
+        } else if (id === 'stretch') {
+          armOverride = {
+            L: { arm: [0.5, 1, 0.15], fore: [0.25, 1, 0.1] },
+            R: { arm: [-0.5, 1, 0.15], fore: [-0.25, 1, 0.1] },
+          }
+          actUpperX = -0.18 * ease
+          actHeadX = -0.25 * ease
+        } else if (id === 'nod') {
+          actHeadX = Math.sin(k * Math.PI * 4) * 0.24 * (1 - k * 0.3)
+        } else if (id === 'shake') {
+          actHeadY = Math.sin(k * Math.PI * 4) * 0.32 * (1 - k * 0.3)
+        } else if (id === 'bow') {
+          actUpperX = 0.6 * ease
+          actHeadX = 0.32 * ease
+        } else if (id === 'spin') {
+          state.extraYaw = k * Math.PI * 2
+        } else if (id === 'jump') {
+          state.extraY = Math.sin(k * Math.PI) * 1.5
+        }
+        if (id === 'jump' || id === 'bow' || id === 'nod') {
+          // keep the base pose, movement comes from the offsets above
+        }
+      }
+    }
+
+    if (state.reaction > 0) {
+      const k = state.reaction
+      const ease = Math.sin((1 - k) * Math.PI)
+      reactX = -0.10 * ease
+      reactZ = 0.16 * ease * (state.reactionKind % 2 ? 1 : -1)
+      reactY = 0.18 * ease * (state.reactionKind % 3 - 1)
+      jump = 0.9 * Math.max(0, Math.sin((1 - k) * Math.PI))
+      state.reaction = Math.max(0, state.reaction - 0.02)
+    }
+
+    const thinking = state.mood === 'thinking'
+    if (thinking) {
+      reactX += Math.sin(t * 1.7) * 0.03
+      reactZ += Math.sin(t * 0.9) * 0.02
+    }
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 1.4)
+
+    const followY = p.x * 0.55
+    const followX = p.y * 0.28
+
+    rotateBone(upper, breath + sway * 0.5 + reactX * 0.3 + actUpperX, followY * 0.12, sway * 0.6)
+    rotateBone(neck, followX * 0.25 + reactX * 0.2, followY * 0.18, reactZ * 0.3)
+    rotateBone(head, followX * 0.75 + reactX * 0.8 + actHeadX + Math.sin(t * 0.9) * 0.012, followY * 0.8 + reactY + actHeadY, reactZ)
+    const dirA = state.pose.arm
+    const dirF = state.pose.fore
+    const swayArm = Math.sin(t * 1.2) * 0.012
+    if (state.armBones) {
+      const leftArm = (armOverride && armOverride.L && armOverride.L.arm) || [dirA.x + swayArm, dirA.y, dirA.z]
+      const leftFore = (armOverride && armOverride.L && armOverride.L.fore) || [dirF.x, dirF.y, dirF.z]
+      const rightArm = (armOverride && armOverride.R && armOverride.R.arm) || [-dirA.x - swayArm, dirA.y, dirA.z]
+      const rightFore = (armOverride && armOverride.R && armOverride.R.fore) || [-dirF.x, dirF.y, dirF.z]
+      aim(state.armBones.L, state.armRest.L, _target.set(leftArm[0], leftArm[1], leftArm[2]))
+      aim(state.armBones.R, state.armRest.R, _target.set(rightArm[0], rightArm[1], rightArm[2]))
+      aim(state.armBones.FL, state.armRest.FL, _target.set(leftFore[0], leftFore[1], leftFore[2]))
+      aim(state.armBones.FR, state.armRest.FR, _target.set(rightFore[0], rightFore[1], rightFore[2]))
+    } else {
+      const armDrop = state.pose.drop
+      const armSwing = state.pose.swing
+      rotateBone(armL, Math.sin(t * 1.3) * 0.02, -armSwing, -armDrop + Math.sin(t * 1.1) * 0.015)
+      rotateBone(armR, Math.sin(t * 1.3 + 1) * 0.02, armSwing, armDrop - Math.sin(t * 1.1) * 0.015)
+    }
+    if (center) {
+      center.position.y = (state.centerBase || 0) + bob + jump * 0.02
+    }
+
+    if (state.reaction > 0.55) {
+      const idx = state.reactionKind % 2 ? state.smileIdx : state.surpriseIdx
+      if (idx >= 0 && state.influences) state.influences[idx] = Math.max(state.influences[idx], 0.75)
+    }
+
+    if (state.swayBones) {
+      for (let i = 0; i < state.swayBones.length; i++) {
+        const item = state.swayBones[i]
+        const phase = i * 0.37
+        tmpE.set(
+          Math.sin(t * 1.15 + phase) * 0.03,
+          0,
+          Math.sin(t * 0.85 + phase * 1.3) * 0.024,
+        )
+        tmpQ.setFromEuler(tmpE)
+        item.bone.quaternion.copy(item.quaternion).multiply(tmpQ)
+      }
+    }
+
+    if (state.influences) {
+      const blinkIdx = state.blinkIdx
+      if (blinkIdx >= 0) {
+        state.nextBlink -= dt
+        if (state.nextBlink <= 0) {
+          state.blinkStart = t
+          state.nextBlink = 2.2 + Math.random() * 3.8
+        }
+        const e = t - (state.blinkStart === undefined ? -10 : state.blinkStart)
+        let v = 0
+        if (e >= 0 && e < 0.17) v = e < 0.07 ? e / 0.07 : 1 - (e - 0.07) / 0.10
+        state.influences[blinkIdx] = Math.max(0, Math.min(1, v))
+      }
+      const expr = state.expressionIndexes
+      for (const [index, weight] of expr) {
+        if (index !== blinkIdx && state.influences[index] !== undefined) state.influences[index] = weight
+      }
+      for (let i = 0; i < state.influences.length; i++) {
+        if (i === blinkIdx || expr.has(i)) continue
+        if (state.influences[i] > 0) state.influences[i] = Math.max(0, state.influences[i] - dt * 1.6)
+      }
+    }
+  }
+
+  if (state.ready && state.idlePhysics && helper && !state.motionActive) {
+    stepPhysics(dt)
+    state.physCheck = (state.physCheck || 0) + 1
+    if (state.physCheck % 30 === 0) {
+      let flipped = 0
+      for (const bone of state.bones.values()) {
+        const q = bone.quaternion
+        if (!Number.isFinite(q.x + q.y + q.z + q.w)) { flipped += 3; break }
+        if (2 * Math.acos(Math.min(1, Math.abs(q.w))) > 2.9) flipped += 1
+      }
+      if (flipped > 3) {
+        const nowMs = performance.now()
+        if (!state.lastResetAt || nowMs - state.lastResetAt > 800) {
+          state.lastResetAt = nowMs
+          resetPhysics()
+        }
+      }
+    }
+  }
+
+  if (state.ready) {
+    state.yaw += (state.yawTarget - state.yaw) * 0.15
+    state.roll += (state.rollTarget - state.roll) * 0.15
+    pivot.rotation.y = state.yaw + (state.extraYaw || 0) + Math.sin(t * 0.55) * 0.08
+    const shakeX = state.shake > 0 ? Math.sin(t * 40) * 0.06 * state.shake : 0
+    pivot.position.x = -state.center.x + state.panX + shakeX
+    pivot.position.y = -state.center.y + state.panY + (state.extraY || 0)
+    pivot.position.z = -state.center.z + state.offsetZ
+    if (state.tilt) { state.tilt.rotation.z = state.roll; state.tilt.rotation.x = state.pitch }
+
+    // A sudden jump of the whole model would fling the simulated hair: reset instead.
+    if (state.lastPivot && !state.drag) {
+      const dx = pivot.position.x - state.lastPivot.x
+      const dy = pivot.position.y - state.lastPivot.y
+      const dz = pivot.position.z - state.lastPivot.z
+      const dyaw = Math.abs(state.yaw - state.lastPivot.yaw)
+      const droll = Math.abs(state.roll - state.lastPivot.roll)
+      const nowMs = performance.now()
+      if (dx * dx + dy * dy + dz * dz > 1.0 || dyaw > 0.4 || droll > 0.4) {
+        if (!state.lastResetAt || nowMs - state.lastResetAt > 600) {
+          state.lastResetAt = nowMs
+          resetPhysics()
+        }
+      }
+    }
+    state.lastPivot = { x: pivot.position.x, y: pivot.position.y, z: pivot.position.z, yaw: state.yaw, roll: state.roll }
+    if (gizmo.visible && state.tilt) {
+      state.tilt.getWorldPosition(gizmo.position)
+      state.tilt.getWorldQuaternion(gizmo.quaternion)
+    }
+    const dist = (state.baseDist || 30) / state.zoom
+    camera.position.z = dist
+    camera.lookAt(0, state.height * (state.lookY || 0.5), 0)
+  }
+
+  renderer.render(scene, camera)
+  requestAnimationFrame(tick)
+}
+
+function resize() {
+  const w = canvas.clientWidth || 1
+  const h = canvas.clientHeight || 1
+  renderer.setSize(w, h, false)
+  camera.aspect = w / h
+  camera.updateProjectionMatrix()
+}
+
+new ResizeObserver(resize).observe(canvas)
+resize()
+
+window.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect()
+  state.pointerRaw.x = ((e.clientX - r.left) / r.width) * 2 - 1
+  state.pointerRaw.y = ((e.clientY - r.top) / r.height) * 2 - 1
+})
+
+canvas.addEventListener('pointerleave', () => {
+  state.pointerRaw.x = 0
+  state.pointerRaw.y = 0
+})
+
+window.addEventListener('blur', () => {
+  state.pointerRaw.x = 0
+  state.pointerRaw.y = 0
+})
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+const gizmo = new THREE.Group()
+gizmo.visible = false
+scene.add(gizmo)
+let gizmoParts = null
+
+function buildGizmo() {
+  if (gizmoParts) return
+  const size = Math.max(1.8, state.height * 0.17)
+  const axes = [
+    { key: 'rotX', color: 0xe5484d, dir: new THREE.Vector3(1, 0, 0) },
+    { key: 'rotY', color: 0x46a758, dir: new THREE.Vector3(0, 1, 0) },
+  ]
+  const parts = []
+  for (const axis of axes) {
+    const arrow = new THREE.ArrowHelper(axis.dir, new THREE.Vector3(0, 0, 0), size, axis.color, size * 0.3, size * 0.16)
+    for (const child of [arrow.line, arrow.cone]) {
+      if (!child) continue
+      child.material.depthTest = false
+      child.material.transparent = true
+      child.material.opacity = 0.95
+      child.renderOrder = 20
+    }
+    gizmo.add(arrow)
+
+    const geometry = new THREE.CylinderGeometry(size * 0.26, size * 0.26, size * 1.2, 8)
+    geometry.translate(0, size * 0.6, 0)
+    const proxy = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ visible: false }))
+    proxy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.dir)
+    proxy.userData.part = axis.key
+    gizmo.add(proxy)
+    parts.push(proxy)
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(size * 0.32, 10, 8), new THREE.MeshBasicMaterial({ visible: false }))
+    tip.position.copy(axis.dir).multiplyScalar(size * 1.15)
+    tip.userData.part = axis.key
+    gizmo.add(tip)
+    parts.push(tip)
+  }
+
+  // Z points at the viewer in the default view: a blue ring around the centre is its handle.
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(size * 0.34, size * 0.04, 8, 44),
+    new THREE.MeshBasicMaterial({ color: 0x3e63dd, depthTest: false, transparent: true, opacity: 0.95 }),
+  )
+  ring.renderOrder = 20
+  gizmo.add(ring)
+  const ringProxy = new THREE.Mesh(
+    new THREE.SphereGeometry(size * 0.38, 12, 10),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  )
+  ringProxy.userData.part = 'rotZ'
+  gizmo.add(ringProxy)
+  parts.push(ringProxy)
+
+  const dot = new THREE.Mesh(
+    new THREE.SphereGeometry(size * 0.14, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.98 }),
+  )
+  dot.renderOrder = 21
+  dot.userData.part = 'move'
+  gizmo.add(dot)
+  parts.push(dot)
+
+  gizmoParts = parts
+  gizmo.userData.size = size
+}
+
+const raycaster = new THREE.Raycaster()
+const ndc = new THREE.Vector2()
+const _proj = new THREE.Vector3()
+
+function pickGizmo(event) {
+  if (!gizmo.visible || !gizmoParts) return null
+  const rect = canvas.getBoundingClientRect()
+  const px = event.clientX - rect.left
+  const py = event.clientY - rect.top
+
+  // The centre dot wins inside a small screen radius, so "move" stays reachable.
+  gizmo.getWorldPosition(_proj).project(camera)
+  const cx = (_proj.x * 0.5 + 0.5) * rect.width
+  const cy = (-_proj.y * 0.5 + 0.5) * rect.height
+  const dotRadius = Math.max(9, rect.width * 0.028)
+  if (Math.hypot(px - cx, py - cy) <= dotRadius) return 'move'
+
+  ndc.set((px / rect.width) * 2 - 1, -(py / rect.height) * 2 + 1)
+  raycaster.setFromCamera(ndc, camera)
+  const hits = raycaster.intersectObjects(gizmoParts, false)
+  if (!hits.length) return null
+  return hits[0].object.userData.part || null
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const part = pickGizmo(e)
+  if (part) {
+    state.drag = {
+      x: e.clientX,
+      y: e.clientY,
+      panX: state.panX,
+      panY: state.panY,
+      roll: state.rollTarget,
+      pitch: state.pitchTarget,
+      mode: part === 'move' ? 'gizmo-move' : (part === 'rotZ' ? 'gizmo-rotX' : 'gizmo-rotZ'),
+    }
+    state.moved = false
+    return
+  }
+  state.drag = {
+    x: e.clientX,
+    y: e.clientY,
+    yaw: state.yawTarget,
+    roll: state.rollTarget,
+    panX: state.panX,
+    panY: state.panY,
+    z: state.offsetZ,
+    mode: e.button === 2 ? 'pan' : (e.shiftKey ? 'depth' : 'view'),
+  }
+  state.moved = false
+  if (e.button === 2) e.preventDefault()
+})
+canvas.addEventListener('contextmenu', e => e.preventDefault())
+window.addEventListener('pointerup', e => {
+  const wasDragging = state.drag
+  if (wasDragging && !state.moved && state.ready) {
+    state.reaction = 1
+    state.reactionKind = Math.floor(Math.random() * 3)
+    say(SAYS[Math.floor(Math.random() * SAYS.length)])
+  }
+  if (wasDragging && wasDragging.mode) {
+    const moved = Math.abs(state.panX - (wasDragging.panX || 0))
+      + Math.abs(state.panY - (wasDragging.panY || 0))
+      + Math.abs(state.offsetZ - (wasDragging.z || 0))
+    const rotated = Math.abs(state.yawTarget - (wasDragging.yaw || 0))
+      + Math.abs(state.rollTarget - (wasDragging.roll || 0))
+    if (moved > 0.1 || rotated > 0.03) {
+      resetPhysics()
+      state.lastResetAt = performance.now()
+    }
+  }
+  state.drag = null
+})
+window.addEventListener('pointermove', e => {
+  if (!state.drag) return
+  const dx = e.clientX - state.drag.x
+  const dy = e.clientY - state.drag.y
+  if (Math.abs(dx) + Math.abs(dy) > 4) state.moved = true
+  if (state.drag.mode === 'gizmo-move') {
+    state.panX = clamp(state.drag.panX + dx * 0.02, -10, 10)
+    state.panY = clamp(state.drag.panY - dy * 0.02, -10, 10)
+    return
+  }
+  if (state.drag.mode === 'gizmo-rotZ') {
+    const delta = -(dx - dy) * 0.012
+    state.rollTarget = clamp(state.drag.roll + delta, -3.14, 3.14)
+    return
+  }
+  if (state.drag.mode === 'gizmo-rotX') {
+    state.pitchTarget = clamp(state.drag.pitch + dy * 0.012, -1.5, 1.5)
+    return
+  }
+  if (state.drag.mode === 'pan') {
+    state.panX = clamp(state.drag.panX + dx * 0.02, -10, 10)
+    state.panY = clamp(state.drag.panY - dy * 0.02, -10, 10)
+  } else if (state.drag.mode === 'depth') {
+    state.offsetZ = clamp(state.drag.z - dy * 0.02, -8, 8)
+  } else {
+    state.yawTarget = state.drag.yaw + dx * 0.01
+    state.rollTarget = clamp(state.drag.roll - dy * 0.01, -1.5, 1.5)
+  }
+})
+
+window.addEventListener('keydown', e => {
+  const step = e.shiftKey ? 1.2 : 0.4
+  if (e.key === 'ArrowLeft') {
+    state.panX = clamp(state.panX - step, -10, 10)
+    e.preventDefault()
+  } else if (e.key === 'ArrowRight') {
+    state.panX = clamp(state.panX + step, -10, 10)
+    e.preventDefault()
+  } else if (e.key === 'ArrowUp') {
+    state.panY = clamp(state.panY + step, -10, 10)
+    e.preventDefault()
+  } else if (e.key === 'ArrowDown') {
+    state.panY = clamp(state.panY - step, -10, 10)
+    e.preventDefault()
+  }
+})
+canvas.addEventListener('wheel', e => {
+  e.preventDefault()
+  state.zoom = Math.min(3, Math.max(0.6, state.zoom * (e.deltaY > 0 ? 0.92 : 1.08)))
+}, { passive: false })
+
+function resetView() {
+  state.yawTarget = 0
+  state.rollTarget = 0
+  state.pitchTarget = 0
+  state.panX = 0
+  state.panY = 0
+  state.offsetZ = 0
+  state.zoom = 1
+}
+
+canvas.addEventListener('dblclick', resetView)
+
+function setGizmo(visible) {
+  if (visible) buildGizmo()
+  gizmo.visible = Boolean(visible) && Boolean(gizmoParts)
+  const box = document.getElementById('optGizmo')
+  if (box) box.checked = gizmo.visible
+}
+
+document.addEventListener('visibilitychange', () => {
+  state.physAcc = 0
+  state.last = 0
+  if (document.visibilityState === 'visible' && helper) {
+    try {
+      for (const item of helper.objects || []) {
+        if (item && item.physics) item.physics.reset()
+      }
+    } catch (error) {
+      void error
+    }
+  }
+})
+
+const gearButton = document.getElementById('gear')
+const panelEl = document.getElementById('panel')
+const optGizmo = document.getElementById('optGizmo')
+const resetButton = document.getElementById('btnReset')
+
+gearButton?.addEventListener('click', () => panelEl?.classList.toggle('on'))
+optGizmo?.addEventListener('change', () => setGizmo(optGizmo.checked))
+resetButton?.addEventListener('click', resetView)
+document.getElementById('btnPhys')?.addEventListener('click', () => {
+  resetPhysics()
+  say('物理已重置', 1400)
+})
+
+const optIdlePhysics = document.getElementById('optIdlePhysics')
+optIdlePhysics?.addEventListener('change', () => {
+  state.physicsIdle = Boolean(optIdlePhysics.checked)
+  if (state.physicsIdle) {
+    loadAmmo().then(() => {
+      if (!helper) helper = new MMDAnimationHelper({ afterglow: 2.0, sync: false })
+      enableIdlePhysics()
+      resetPhysics()
+    }).catch(() => {})
+  } else if (helper && state.idlePhysics) {
+    try {
+      helper.remove(state.mesh)
+    } catch (error) {
+      void error
+    }
+    state.idlePhysics = false
+  }
+})
+
+const actionsEl = document.getElementById('actions')
+if (actionsEl) {
+  for (const action of ACTIONS) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = action.icon
+    button.title = action.label
+    button.addEventListener('click', () => playAction(action.id))
+    actionsEl.append(button)
+  }
+}
+
+// Debug / automation surface: the host page and the agent use these to drive
+// the stage and to assert its state without reading pixels.
+Object.assign(window.__mmd, {
+  playAction,
+  playMotion,
+  stopMotion,
+  setExpression,
+  setGizmo,
+  resetView,
+  actions: ACTIONS,
+  gizmo,
+  camera,
+  renderer,
+  scene,
+  motionInfo: () => ({
+    active: state.motionActive,
+    physics: state.usingHelper,
+    ammo: ammoReady,
+    time: state.motionActive && state.motionStarted
+      ? +((performance.now() - state.motionStarted) / 1000).toFixed(2)
+      : null,
+    duration: state.motionDuration ? +state.motionDuration.toFixed(2) : null,
+    tracks: motionAction ? motionAction.getClip().tracks.length : 0,
+    names: motionAction ? motionAction.getClip().tracks.slice(0, 6).map(track => track.name) : [],
+  }),
+})
+
+window.addEventListener('message', e => {
+  const data = e.data
+  if (!data || typeof data !== 'object') return
+  if (data.type === 'mmd-pet:say') say(String(data.text || ''))
+  if (data.type === 'mmd-pet:expression') setExpression(String(data.value || 'neutral'))
+  if (data.type === 'mmd-pet:action') playAction(String(data.value || ''))
+  if (data.type === 'mmd-pet:mood') {
+    const next = String(data.value || 'idle')
+    if (next === state.mood) return
+    state.mood = next
+    if (next === 'thinking') say('在想什么呢…', 1600)
+    else if (next === 'done') {
+      say('做完啦！', 2000)
+      state.reaction = 1
+      state.reactionKind = 1
+    } else if (next === 'error') {
+      say('出错了…要不要看看？', 2400)
+      state.shake = 1
+    } else if (next === 'waiting') {
+      say('在等你回话哦。', 1800)
+    }
+  }
+})
+
+resolveModel()
+  .then(start)
+  .catch(err => {
+    const message = err && err.message ? err.message : String(err)
+    log('init error: ' + message)
+    fail('初始化失败', message)
+  })
+tick()

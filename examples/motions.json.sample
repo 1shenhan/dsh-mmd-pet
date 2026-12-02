@@ -1,0 +1,9 @@
+{
+  "motions": [
+    {
+      "id": "wavefile",
+      "title": "WAVEFILE",
+      "path": "motions/wavefile_v2.vmd"
+    }
+  ]
+}

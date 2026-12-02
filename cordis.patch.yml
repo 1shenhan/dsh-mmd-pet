@@ -1,0 +1,7 @@
+- insert:
+    - id: dsh-mmd-pet
+      name: 'dsh-mmd-pet'
+      config:
+        # Point this at the folder that holds your models.json / motions.json.
+        # See examples/models.json.sample for the expected layout.
+        root: D:/mmd-models

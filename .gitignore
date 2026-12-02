@@ -1,0 +1,17 @@
+# dependencies / build output
+node_modules/
+pnpm-lock.yaml
+package-lock.json
+
+# local models and motions (see examples/ for the file formats)
+models/
+motions/*.vmd
+!examples/motions/*.vmd
+
+# editor / OS noise
+.DS_Store
+Thumbs.db
+*.log
+
+# local screenshots and archives
+*.zip

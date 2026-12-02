@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMD 伙伴</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body { -webkit-user-select: none; user-select: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud {
+    position: fixed; left: 8px; bottom: 8px; right: 8px;
+    font: 11px/1.5 ui-monospace, Consolas, monospace;
+    color: rgba(255,255,255,.75); background: rgba(0,0,0,.45);
+    border-radius: 6px; padding: 6px 8px; white-space: pre-wrap;
+    display: none; pointer-events: none;
+  }
+  #say {
+    position: fixed; left: 50%; top: 8px; transform: translateX(-50%) scale(.96);
+    max-width: 88%; padding: 6px 10px; border-radius: 10px;
+    background: rgba(255,255,255,.92); color: #222;
+    font: 12px/1.4 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+    opacity: 0; transition: opacity .18s ease, transform .18s ease;
+    pointer-events: none; text-align: center;
+  }
+  #say.on { opacity: 1; transform: translateX(-50%) scale(1); }
+  #faces {
+    position: fixed; left: 6px; right: 6px; bottom: 6px;
+    display: none; gap: 4px; align-items: center;
+    padding: 5px 6px; border-radius: 12px;
+    background: rgba(20,22,28,.42); backdrop-filter: blur(6px);
+    overflow-x: auto; scrollbar-width: none; z-index: 6;
+  }
+  #faces::-webkit-scrollbar { display: none; }
+  #faces.on { display: flex; }
+  #faces button {
+    flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
+    border-radius: 8px; border: 1px solid transparent;
+    background: rgba(255,255,255,.08); color: #fff;
+    font-size: 15px; line-height: 1; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #faces button:hover { background: rgba(255,255,255,.18); }
+  #faces button.active { background: rgba(255,255,255,.32); border-color: rgba(255,255,255,.6); }
+  #gear {
+    position: fixed; right: 8px; top: 8px; z-index: 8;
+    width: 26px; height: 26px; padding: 0; border-radius: 8px;
+    border: 1px solid rgba(127,127,127,.35); background: rgba(255,255,255,.72);
+    color: #333; font-size: 14px; line-height: 1; cursor: pointer;
+  }
+  #gear:hover { background: rgba(255,255,255,.92); }
+  #panel {
+    position: fixed; right: 8px; top: 40px; z-index: 8; display: none;
+    width: 190px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(24,26,32,.92); color: #e8eaf0;
+    font: 12px/1.6 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  #panel.on { display: block; }
+  #panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #panel .row { margin-top: 8px; display: flex; gap: 6px; }
+  #panel button {
+    flex: 1; padding: 4px 6px; border-radius: 6px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #e8eaf0;
+    font: inherit;
+  }
+  #panel button:hover { background: rgba(255,255,255,.18); }
+  #panel .hint { margin-top: 8px; color: #9aa0ad; font-size: 11px; line-height: 1.5; }
+  #panel .legend { margin-top: 6px; display: flex; gap: 10px; font-size: 11px; }
+  #panel .legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 3px; }
+  #panel .acts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+  #panel .acts button { flex: 0 0 auto; width: 30px; height: 26px; font-size: 13px; }
+  #status {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    font: 12px/1.6 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+    color: #8a8f99; text-align: center; padding: 16px;
+    pointer-events: none;
+  }
+  #status.done { display: none; }
+  #status .ring {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid rgba(140,145,160,.25); border-top-color: rgba(140,145,160,.85);
+    animation: spin 900ms linear infinite;
+  }
+  #status.error { color: #c0392b; }
+  #status.error .ring { display: none; }
+  #status pre { margin: 0; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-width: 100%; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="status"><div class="ring"></div><div id="statusText">加载中…</div><pre id="statusDetail"></pre></div>
+<div id="say"></div>
+<div id="faces"></div>
+<button id="gear" type="button" title="设置">⚙</button>
+<div id="panel">
+  <label><input type="checkbox" id="optGizmo"> 显示坐标轴</label>
+  <label><input type="checkbox" id="optIdlePhysics"> 待机物理（实验，易炸）</label>
+  <div class="legend">
+    <span><i style="background:#e5484d"></i>X</span>
+    <span><i style="background:#46a758"></i>Y</span>
+    <span><i style="background:#3e63dd"></i>Z</span>
+  </div>
+  <div class="row"><button id="btnReset" type="button">复位</button><button id="btnPhys" type="button">物理重置</button></div>
+  <div class="acts" id="motions"></div>
+  <div class="acts" id="actions"></div>
+  <div class="hint">拖白色中心点移动模型；拖红/绿轴绕 Z 轴旋转；拖蓝环绕 X 轴旋转。</div>
+</div>
+<div id="hud"></div>
+<script>
+  window.__mmdFail = function (message, detail) {
+    var s = document.getElementById('status')
+    var t = document.getElementById('statusText')
+    var d = document.getElementById('statusDetail')
+    s.classList.add('error')
+    s.classList.remove('done')
+    t.textContent = message || '出错了'
+    d.textContent = detail || ''
+  }
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "MMD companion",
+    "description": "Docks an MMD (PMX) character in the right sidebar: idle breathing, mouse follow, and a reaction when clicked. Models and textures stay in a local folder served by the plugin's own static route.",
+    "detail": "docs/DETAIL.md"
+  },
+  "sidebar": {
+    "title": "Chisa"
+  }
+}
