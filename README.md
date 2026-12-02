@@ -1,9 +1,13 @@
 # dsh-mmd-pet
 
-> **0.0.1 测试版 · test release**
+> **0.0.2 · spring bones + model-agnostic expressions**
 >
-> 这是首个测试发布，用来验证打包与安装链路；完整功能、文档和稳定性修复**即将再次更新**。
-> This is an early test release to validate packaging and installation. A fuller version is coming in the next update — expect rough edges in 0.0.1.
+> 0.0.1 是打通打包链路的第一版；0.0.2 把三件"只对千咲调过"的部分做成了通用的：
+> 表情按面板组合、任意 PMX 都能解析；待机物理换成弹簧骨（不再炸）；骨骼语义按 VRM humanoid 统一。
+> 详见 [`docs/VRMIFY-NOTES.md`](docs/VRMIFY-NOTES.md)。
+>
+> 0.0.1 was the packaging smoke test. 0.0.2 makes expressions, physics and skeleton
+> handling model-agnostic — see `docs/VRMIFY-NOTES.md` for the reasoning.
 >
 > 安装：`dsh plugin --profile desktop add dsh-mmd-pet`（装完需重启 DSH）。
 
@@ -17,12 +21,12 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 
 - **Right-sidebar tab** — one tab type (`mmd-pet`) registered on the shipped right Sidebar; a footer button and a composer-dock pill open it, and it may open once automatically per browser session.
 - **Real MMD rendering** — three.js `MMDLoader` reads `.pmx` directly: textures, toon materials and outlines all come from the model itself. No format conversion.
-- **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and a procedural hair/skirt sway.
+- **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and **spring-bone hair and skirt** that swing when she moves.
 - **Reactions** — click her for a random reaction plus a line; the host page can also make her talk.
 - **Session awareness** — reads the current session's UI status: thinking / waiting / finished / failed each get their own pose and speech bubble.
-- **Expressions** — 9 buttons (calm, smile, laugh, surprised, angry, sad, shy, wink, star eyes) mapped onto the model's own morphs; only morphs the model actually has are shown.
+- **Expressions that fit any model** — the 9 buttons (calm, smile, laugh, surprised, angry, sad, shy, wink, star eyes) are *resolved* against the morphs the loaded PMX actually has: brow + eyes + mouth are combined per emotion, left/right morph pairs are handled, and an emotion with no matching morph is hidden instead of doing nothing.
 - **Actions & motions** — 7 built-in scripted actions (wave, nod, shake, bow, spin, jump, stretch) plus real `.vmd` playback for full dances.
-- **Optional physics** — ammo.js + `MMDAnimationHelper` simulate the PMX rigid bodies (hair and skirt) while a motion plays; idle physics is available behind a toggle.
+- **Physics** — a built-in spring-bone solver turns the PMX rigid bodies into hair / skirt / sleeve chains with colliders: stable at idle, no ammo.js needed. ammo.js + `MMDAnimationHelper` still drive the rigid bodies while a `.vmd` motion plays.
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
 

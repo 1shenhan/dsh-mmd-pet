@@ -33,3 +33,14 @@ plugin code written for this project.
 No models or textures are included. MMD models are the work of their authors and
 are usually distributed under terms that forbid redistribution — download or
 build your own and point `models.json` at them.
+
+## Design reference (no code taken)
+
+- **[VRMify](https://github.com/JiGuang283/VRMify)** by JiGuang283 — GPL-3.0.
+  A pure-Python PMX/MMD → VRM converter. Reading it shaped three parts of this
+  plugin: morph / bone name normalisation, per-panel expression recipes, and the
+  PMX-rigid-body → spring-chain conversion (chain extraction, thinning,
+  colliders, resting-clearance handling). Our JavaScript implementation shares
+  the ideas, not the source: the GPL-3.0 code was not copied or translated, so
+  this package stays MIT. See `docs/VRMIFY-NOTES.md` for what was learned and
+  what was deliberately left out.

@@ -58,6 +58,13 @@
   }
   #panel.on { display: block; }
   #panel label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #panel label.field { justify-content: space-between; gap: 8px; }
+  #panel select {
+    flex: 0 0 auto; max-width: 118px; padding: 2px 4px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08);
+    color: #e8eaf0; font: inherit; cursor: pointer;
+  }
+  #panel select option { background: #23262e; color: #e8eaf0; }
   #panel .row { margin-top: 8px; display: flex; gap: 6px; }
   #panel button {
     flex: 1; padding: 4px 6px; border-radius: 6px; cursor: pointer;
@@ -100,7 +107,13 @@
 <button id="gear" type="button" title="设置">⚙</button>
 <div id="panel">
   <label><input type="checkbox" id="optGizmo"> 显示坐标轴</label>
-  <label><input type="checkbox" id="optIdlePhysics"> 待机物理（实验，易炸）</label>
+  <label class="field">待机物理
+    <select id="optPhysics">
+      <option value="spring">弹簧骨 · 头发裙摆（推荐）</option>
+      <option value="ammo">物理引擎 · 易炸</option>
+      <option value="off">关</option>
+    </select>
+  </label>
   <div class="legend">
     <span><i style="background:#e5484d"></i>X</span>
     <span><i style="background:#46a758"></i>Y</span>

@@ -2,10 +2,10 @@
  * dsh-mmd-pet stage.
  *
  * Renders one PMX model inside the sidebar tab and drives it procedurally:
- *   - idle: breathing, pointer-follow, procedural hair/skirt sway, blinking
- *   - expressions: morph weights from the model's own morph list
+ *   - idle: breathing, pointer-follow, spring-bone hair/skirt, blinking
+ *   - expressions: recipes resolved against the model's own morph list
  *   - actions: short scripted timelines; ♫ motions play a real .vmd clip
- *   - physics: ammo.js + MMDAnimationHelper, only while a .vmd is playing
+ *   - physics: spring bones for idle, ammo.js + MMDAnimationHelper for .vmd
  *
  * Everything is optional-guarded: a missing rig part or asset degrades to a
  * simpler behaviour instead of breaking the page.
@@ -13,6 +13,9 @@
 import * as THREE from 'three'
 import { MMDLoader } from './lib/loaders/MMDLoader.js'
 import { MMDAnimationHelper } from './lib/animation/MMDAnimationHelper.js'
+import { resolveEmotions } from './mmlib/emotion.js'
+import { resolveRoles } from './mmlib/humanoid.js'
+import { buildSpringRig, createSpringSolver } from './mmlib/spring.js'
 
 const params = new URLSearchParams(location.search)
 const modelId = params.get('model') || ''
@@ -111,7 +114,13 @@ const state = {
   extraY: 0,
   faceYaw: 0,
   expression: 'neutral',
-  expressionIndexes: new Set(),
+  expressionIndexes: new Map(),
+  expressionBlink: 'auto',
+  emotions: [],
+  physicsMode: 'spring',
+  spring: null,
+  springStats: null,
+  springHold: false,
   pose: {
     drop: 0.86,
     swing: 0.3,
@@ -147,17 +156,7 @@ const SAYS = [
   '要不要先喝口水？',
 ]
 
-const EXPRESSIONS = [
-  { id: 'neutral', icon: '😐', label: '平静', morphs: {} },
-  { id: 'smile', icon: '🙂', label: '微笑', morphs: { 'にこり': 0.85, 'にこり左': 0.85, 'にこり右': 0.85 } },
-  { id: 'laugh', icon: '😄', label: '开心', morphs: { '笑い': 0.9, '笑い左': 0.9, '笑い右': 0.9 } },
-  { id: 'surprise', icon: '😮', label: '惊讶', morphs: { 'びっくり': 0.9, 'びっくり左': 0.9, 'びっくり右': 0.9 } },
-  { id: 'angry', icon: '😠', label: '生气', morphs: { '怒り': 0.8, '怒り左': 0.8, '怒り右': 0.8 } },
-  { id: 'sad', icon: '😢', label: '难过', morphs: { '悲しい目': 0.8, '悲しい目左': 0.8, '悲しい目右': 0.8, '涙': 0.5 } },
-  { id: 'shy', icon: '😳', label: '害羞', morphs: { '照れ': 0.42, '照れ2': 0.28 } },
-  { id: 'wink', icon: '😉', label: '眨眼', morphs: { 'ウィンク': 0.9 } },
-  { id: 'star', icon: '🤩', label: '星星眼', morphs: { '星目': 0.85, '星目2': 0.6 } },
-]
+// Expression recipes live in mmlib/emotion.js; state.emotions is filled per model.
 
 const ACTIONS = [
   { id: 'wave', icon: '👋', label: '招手', duration: 2400, say: '嗨～' },
@@ -171,6 +170,14 @@ const ACTIONS = [
 
 function resetPhysics() {
   state.physAcc = 0
+  if (state.spring) {
+    try {
+      state.mesh.updateMatrixWorld(true)
+      state.spring.reset()
+    } catch (error) {
+      void error
+    }
+  }
   if (!helper) return
   try {
     if (state.restBones) {
@@ -451,15 +458,12 @@ function aim(bone, rest, target) {
 }
 
 function setExpression(id) {
-  const found = EXPRESSIONS.find(item => item.id === id)
+  const list = state.emotions || []
+  const found = list.find(item => item.id === id) || list[0]
   if (!found) return
   state.expression = found.id
-  const weights = new Map()
-  for (const [name, weight] of Object.entries(found.morphs)) {
-    const index = state.morphs.get(name)
-    if (index !== undefined) weights.set(index, weight)
-  }
-  state.expressionIndexes = weights
+  state.expressionIndexes = found.weights
+  state.expressionBlink = found.blink || 'auto'
   const bar = document.getElementById('faces')
   if (bar) {
     for (const button of bar.querySelectorAll('button')) {
@@ -472,13 +476,13 @@ function buildExpressionBar() {
   const bar = document.getElementById('faces')
   if (!bar) return
   bar.innerHTML = ''
-  const usable = EXPRESSIONS.filter(item => Object.keys(item.morphs).length === 0 || Object.keys(item.morphs).some(name => state.morphs.has(name)))
-  if (!usable.length) return
-  for (const item of usable) {
+  const list = state.emotions || []
+  if (!list.length) return
+  for (const item of list) {
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = item.icon
-    button.title = item.label
+    button.title = item.used && item.used.length ? item.label + '（' + item.used.join(' + ') + '）' : item.label
     button.dataset.expression = item.id
     button.addEventListener('click', () => setExpression(item.id))
     bar.append(button)
@@ -493,6 +497,55 @@ function morphIndex(names) {
     if (i !== undefined) return i
   }
   return -1
+}
+
+/**
+ * Which morph targets actually move vertices. MMDLoader builds a target for
+ * every morph in the file, including bone / material / UV morphs that draw
+ * nothing; driving those would silently do nothing (and would keep an emotion
+ * button alive that has no effect).
+ */
+function morphAmplitudes(mesh, targets) {
+  const geo = mesh.geometry
+  const base = geo.attributes.position.array
+  const attrs = geo.morphAttributes.position || []
+  const verts = base.length / 3
+  const stride = Math.max(1, Math.floor(verts / 1200))
+  const out = new Float32Array(targets.length)
+  for (let i = 0; i < targets.length; i++) {
+    const arr = attrs[i] && attrs[i].array
+    if (!arr) continue
+    let max = 0
+    for (let v = 0; v < verts; v += stride) {
+      const k = v * 3
+      const d = Math.abs(arr[k] - base[k]) + Math.abs(arr[k + 1] - base[k + 1]) + Math.abs(arr[k + 2] - base[k + 2])
+      if (d > max) max = d
+    }
+    out[i] = max
+  }
+  return out
+}
+
+/** Sparse per-vertex deltas for one morph, used to detect double-applied faces. */
+function morphDeltaSampler(mesh) {
+  const geo = mesh.geometry
+  const base = geo.attributes.position.array
+  const attrs = geo.morphAttributes.position || []
+  const verts = base.length / 3
+  const stride = Math.max(1, Math.floor(verts / 900))
+  return index => {
+    const out = new Map()
+    const arr = attrs[index] && attrs[index].array
+    if (!arr) return out
+    for (let v = 0; v < verts; v += stride) {
+      const k = v * 3
+      const dx = arr[k] - base[k]
+      const dy = arr[k + 1] - base[k + 1]
+      const dz = arr[k + 2] - base[k + 2]
+      if (dx || dy || dz) out.set(v, [dx, dy, dz])
+    }
+    return out
+  }
 }
 
 const loader = new MMDLoader()
@@ -570,6 +623,11 @@ function start(item) {
     mesh => {
       state.mesh = mesh
       state.bones = boneNameMap(mesh)
+      // Skeleton semantics for any rig: MMD names, Mixamo/VRoid/Unity names and
+      // the usual Chinese spelling all resolve to the same roles.
+      const skeletonBones = mesh.skeleton && mesh.skeleton.bones ? mesh.skeleton.bones : []
+      const roleIndex = resolveRoles(skeletonBones.map(bone => bone.name)).indexOf
+      const byRole = role => (roleIndex[role] === undefined ? null : skeletonBones[roleIndex[role]])
       state.centerBase = (pick(state.bones, 'center') || { position: { y: 0 } }).position.y
       for (const [name, bone] of state.bones) {
         const rest = bone.quaternion.clone()
@@ -577,23 +635,34 @@ function start(item) {
         bone.userData.restQuat = rest
       }
       state.refs = {
-        upper: pick(state.bones, 'upper'),
-        neck: pick(state.bones, 'neck'),
-        head: pick(state.bones, 'head'),
+        upper: byRole('upper') || pick(state.bones, 'upper'),
+        neck: byRole('neck') || pick(state.bones, 'neck'),
+        head: byRole('head') || pick(state.bones, 'head'),
         center: pick(state.bones, 'center'),
-        armL: pick(state.bones, 'armL'),
-        armR: pick(state.bones, 'armR'),
-        elbowL: pick(state.bones, 'elbowL'),
-        elbowR: pick(state.bones, 'elbowR'),
+        armL: byRole('leftUpperArm') || pick(state.bones, 'armL'),
+        armR: byRole('rightUpperArm') || pick(state.bones, 'armR'),
+        elbowL: byRole('leftLowerArm') || pick(state.bones, 'elbowL'),
+        elbowR: byRole('rightLowerArm') || pick(state.bones, 'elbowR'),
       }
       const targets = mesh.geometry.morphTargets || []
       targets.forEach((m, i) => {
         if (m && m.name) state.morphs.set(m.name, i)
       })
       state.influences = mesh.morphTargetInfluences || null
-      state.blinkIdx = morphIndex(['まばたき', 'blink'])
+
+      // Expressions are resolved against the morphs this model really has, so a
+      // different PMX keeps its button set and each emotion lands on the whole
+      // face (brow + eyes + mouth) instead of a single panel.
+      const amplitudes = morphAmplitudes(mesh, targets)
+      const visible = []
+      targets.forEach((m, i) => {
+        if (m && m.name && amplitudes[i] > 1e-5) visible.push({ name: m.name, index: i })
+      })
+      const resolved = resolveEmotions(visible, morphDeltaSampler(mesh))
+      state.emotions = resolved.entries
+      state.blinkIdx = morphIndex(['まばたき', 'blink', '瞬き'])
       state.surpriseIdx = morphIndex(['びっくり'])
-      state.smileIdx = morphIndex(['にこり', '笑い'])
+      state.smileIdx = morphIndex(['にこり', '笑い', '笑い目'])
 
       mesh.rotation.y = state.faceYaw
       pivot.add(mesh)
@@ -615,12 +684,44 @@ function start(item) {
         .slice(0, 90)
       mesh.updateMatrixWorld(true)
 
-      const armL = pick(state.bones, 'armL')
-      const armR = pick(state.bones, 'armR')
-      const elbowBoneL = pick(state.bones, 'elbowL')
-      const elbowBoneR = pick(state.bones, 'elbowR')
-      const wristL = pick(state.bones, 'wristL')
-      const wristR = pick(state.bones, 'wristR')
+      // Spring-bone secondary motion: chains and colliders are read out of the
+      // PMX rigid bodies, so hair and skirt swing without ammo.js and can never
+      // self-destruct the way the rigid-body simulation did.
+      const mmd = mesh.geometry.userData && mesh.geometry.userData.MMD
+      if (mmd && mmd.rigidBodies && mmd.rigidBodies.length) {
+        try {
+          const skeleton = mesh.skeleton.bones
+          const order = new Map()
+          skeleton.forEach((bone, i) => order.set(bone, i))
+          const world = new THREE.Vector3()
+          mesh.updateMatrixWorld(true)
+          const boneList = skeleton.map(bone => {
+            bone.getWorldPosition(world)
+            // mesh-local, not world: the spring rig must not bake in wherever the
+            // pivot happened to be pointing at load time
+            mesh.worldToLocal(world)
+            return {
+              name: bone.name,
+              parentIndex: order.has(bone.parent) ? order.get(bone.parent) : -1,
+              position: [world.x, world.y, world.z],
+            }
+          })
+          const rig = buildSpringRig({ bones: boneList, rigidBodies: mmd.rigidBodies }, { height: state.height })
+          if (rig.chains.length) {
+            state.spring = createSpringSolver(THREE, rig, skeleton)
+            state.springStats = rig.stats
+          }
+        } catch (error) {
+          log('spring: ' + (error && error.message ? error.message : String(error)))
+        }
+      }
+
+      const armL = byRole('leftUpperArm') || pick(state.bones, 'armL')
+      const armR = byRole('rightUpperArm') || pick(state.bones, 'armR')
+      const elbowBoneL = byRole('leftLowerArm') || pick(state.bones, 'elbowL')
+      const elbowBoneR = byRole('rightLowerArm') || pick(state.bones, 'elbowR')
+      const wristL = byRole('leftHand') || pick(state.bones, 'wristL')
+      const wristR = byRole('rightHand') || pick(state.bones, 'wristR')
       state.armBones = { L: armL, R: armR, FL: elbowBoneL, FR: elbowBoneR }
       state.armRest = {
         L: restAim(armL, elbowBoneL),
@@ -638,6 +739,10 @@ function start(item) {
         'morphs: ' + state.morphs.size + ' / influences ' + (state.influences ? state.influences.length : 0),
         'height: ' + state.height.toFixed(2),
         'blink: ' + (state.blinkIdx >= 0 ? 'yes' : 'no'),
+        'emotions: ' + (state.emotions ? state.emotions.length : 0) + ' / 9',
+        'spring: ' + (state.springStats
+          ? state.springStats.chains + ' chains, ' + state.springStats.joints + ' joints, ' + state.springStats.colliders + ' colliders'
+          : 'none'),
       ].join('\n'))
       parent.postMessage({ type: 'mmd-pet:ready', id: item.id }, '*')
       say('你好，我是' + (item.title || '千咲') + '。', 3000)
@@ -790,7 +895,20 @@ function tick() {
       if (idx >= 0 && state.influences) state.influences[idx] = Math.max(state.influences[idx], 0.75)
     }
 
-    if (state.swayBones) {
+    // Secondary motion. Spring bones when the PMX carries physics data; the old
+    // procedural sway otherwise, so a bare model still looks alive.
+    if (state.spring && state.physicsMode === 'spring') {
+      if (state.drag) {
+        state.springHold = true
+      } else {
+        if (state.springHold) {
+          state.spring.reset()
+          state.springHold = false
+        }
+        state.mesh.updateMatrixWorld(true)
+        state.spring.update(dt)
+      }
+    } else if (state.swayBones) {
       for (let i = 0; i < state.swayBones.length; i++) {
         const item = state.swayBones[i]
         const phase = i * 0.37
@@ -806,7 +924,10 @@ function tick() {
 
     if (state.influences) {
       const blinkIdx = state.blinkIdx
-      if (blinkIdx >= 0) {
+      const skipBlink = state.expressionBlink === 'skip'
+      if (blinkIdx >= 0 && skipBlink) {
+        state.influences[blinkIdx] = 0
+      } else if (blinkIdx >= 0) {
         state.nextBlink -= dt
         if (state.nextBlink <= 0) {
           state.blinkStart = t
@@ -1153,10 +1274,13 @@ document.getElementById('btnPhys')?.addEventListener('click', () => {
   say('物理已重置', 1400)
 })
 
-const optIdlePhysics = document.getElementById('optIdlePhysics')
-optIdlePhysics?.addEventListener('change', () => {
-  state.physicsIdle = Boolean(optIdlePhysics.checked)
-  if (state.physicsIdle) {
+const optPhysics = document.getElementById('optPhysics')
+
+function setPhysicsMode(mode) {
+  const next = mode === 'off' || mode === 'ammo' ? mode : 'spring'
+  state.physicsMode = next
+  state.physicsIdle = next === 'ammo'
+  if (next === 'ammo') {
     loadAmmo().then(() => {
       if (!helper) helper = new MMDAnimationHelper({ afterglow: 2.0, sync: false })
       enableIdlePhysics()
@@ -1170,7 +1294,15 @@ optIdlePhysics?.addEventListener('change', () => {
     }
     state.idlePhysics = false
   }
-})
+  if (next === 'spring' && state.spring) {
+    state.mesh.updateMatrixWorld(true)
+    state.spring.reset()
+  }
+  if (optPhysics) optPhysics.value = next
+  if (next === 'spring' && !state.spring) say('这个模型没有物理刚体，改用了程序化摆动', 2200)
+}
+
+optPhysics?.addEventListener('change', () => setPhysicsMode(optPhysics.value))
 
 const actionsEl = document.getElementById('actions')
 if (actionsEl) {
@@ -1192,12 +1324,32 @@ Object.assign(window.__mmd, {
   stopMotion,
   setExpression,
   setGizmo,
+  setPhysicsMode,
   resetView,
   actions: ACTIONS,
   gizmo,
   camera,
   renderer,
   scene,
+  emotionReport: () => (state.emotions || []).map(e => ({
+    id: e.id,
+    weights: [...e.weights.entries()],
+    used: e.used,
+    blink: e.blink,
+  })),
+  springReport: () => (state.spring
+    ? {
+        chains: state.spring.rig.chains.length,
+        joints: state.spring.joints.length,
+        colliders: state.spring.colliders.length,
+        kinds: state.spring.rig.chains.reduce((acc, chain) => {
+          const key = chain.lower ? 'skirt' : chain.limb ? chain.limb.kind : 'hair'
+          acc[key] = (acc[key] || 0) + 1
+          return acc
+        }, {}),
+        maxDeviation: state.spring.maxDeviation(),
+      }
+    : null),
   motionInfo: () => ({
     active: state.motionActive,
     physics: state.usingHelper,

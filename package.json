@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.0.1",
-  "description": "0.0.1 测试版 / test release — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. 功能仍在完善，即将再次更新 (full feature set lands in the next update).",
+  "version": "0.0.2",
+  "description": "0.0.2 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. Spring-bone hair and skirt, expressions resolved per model, .vmd dances. 表情按面板组合、待机物理换成弹簧骨。",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
