@@ -23,7 +23,7 @@ const LEG_PARTS = /UpperLeg|LowerLeg|Foot|Toes/
 const DEFAULTS = {
   // gravity is in model units/s^2 with a 1.6 m tall model ≈ 20 units, so these
   // are small on purpose: hair should mostly hold its shape, a skirt should fall
-  hair: { stiffness: 14, drag: 0.6, gravity: 2 },
+  hair: { stiffness: 10, drag: 0.62, gravity: 2 },
   skirt: { stiffness: 38, drag: 0.62, gravity: 7 },
   sleeve: { stiffness: 17, drag: 0.5, gravity: 2 },
   other: { stiffness: 12, drag: 0.5, gravity: 2 },
@@ -447,10 +447,15 @@ export function createSpringSolver(THREE, rig, bones) {
           b.z += Math.cos(this.clock * 0.63 + j.chain.phase * 1.3) * w * 0.7
         }
 
-        // 3. spring toward the rest direction of the PARENT frame
+        // 3. spring toward the rest direction of the PARENT frame.
+        // Progressive: soft near the rest pose, much harder the further the joint
+        // has wandered, so idle motion stays subtle and nothing ever flies out.
         restDir.copy(j.axis).applyQuaternion(qParent)
+        v.copy(b).sub(head).normalize()
+        const angle = Math.acos(Math.min(1, Math.max(-1, v.dot(restDir))))
+        const stiff = j.def.stiffness * (1 + 6 * Math.min(1, angle / 1.2))
         c.copy(restDir).multiplyScalar(j.length).add(head)
-        b.lerp(c, 1 - Math.exp(-j.def.stiffness * step))
+        b.lerp(c, 1 - Math.exp(-stiff * step))
 
         // 4. push out of the colliders
         for (const ci of j.def.colliders) {
