@@ -56,5 +56,12 @@
   "publishConfig": {
     "access": "public"
   },
-  "homepage": "https://www.npmjs.com/package/dsh-mmd-pet"
+  "homepage": "https://github.com/1shenhan/dsh-mmd-pet#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1shenhan/dsh-mmd-pet.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1shenhan/dsh-mmd-pet/issues"
+  }
 }
