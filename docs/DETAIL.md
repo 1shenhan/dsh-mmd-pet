@@ -74,6 +74,7 @@ PMX 内部记录的是相对 PMX 文件的贴图路径（常见 `textures\xxx.pn
 | `swing` | 手臂前后摆幅 | `swing` |
 | `arm` | 上臂朝向 `{x,y,z}` | `armx` / `army` / `armz` |
 | `fore` | 前臂朝向 `{x,y,z}` | `forex` / `forey` / `forez` |
+| `spread` | 大腿外张量（0 = 腿不动，默认 0） | `spread` |
 
 `models.json` 里的 `pose` 会覆盖 URL 参数。相机另有两个调试参数：`zoom`（缩放）和 `looky`（视线高度比例，0–1）。
 

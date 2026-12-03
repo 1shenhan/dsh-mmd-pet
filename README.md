@@ -79,14 +79,14 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
       "id": "chisa-swim",
       "title": "千咲·泳装",
       "path": "models/chisa-swim/千咲.pmx",
-      "pose": { "arm": { "x": 0.26, "y": -1, "z": 0.3 }, "fore": { "x": -0.46, "y": -0.1, "z": 0.88 } }
+      "pose": { "arm": { "x": 0.72, "y": -0.72, "z": 0.04 }, "fore": { "x": 0.70, "y": -0.71, "z": 0.05 } }
     }
   ]
 }
 ```
 
 - `path` is relative to `root`; keep the model's own folder layout (PMX stores texture paths relative to the `.pmx`).
-- `pose` is optional and overrides the URL parameters below. It accepts the same keys the stage reads: `drop` (arm lowered, 0–1), `swing` (arm swing, radians) and `arm` / `fore` — each a direction `{x,y,z}` for the upper arm and the forearm. The defaults are the hands-folded-in-front pose; lower `drop` or change `arm`/`fore` if the hands clip on a different model.
+- `pose` is optional and overrides the URL parameters below. It accepts the same keys the stage reads: `drop` (arm lowered, 0–1), `swing` (arm swing, radians) and `arm` / `fore` — each a direction `{x,y,z}` for the upper arm and the forearm. The defaults are the 大字型 idle pose (arms ~45° down and out, legs at the model stance); lower `drop`, or change `arm`/`fore`/`spread` (leg splay in radians, 0 = off) if a model clips.
 
 `motions.json` — optional `.vmd` dances:
 

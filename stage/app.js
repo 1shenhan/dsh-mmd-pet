@@ -129,10 +129,14 @@ const state = {
   springStats: null,
   springHold: false,
   pose: {
+    // 大字型：手臂斜向下张开约 40°，两腿略微分开，形成“大”字
     drop: 0.86,
     swing: 0.3,
-    arm: { x: 0.26, y: -1, z: 0.3 },
-    fore: { x: -0.46, y: -0.1, z: 0.88 },
+    arm: { x: 0.72, y: -0.72, z: 0.04 },
+    fore: { x: 0.70, y: -0.71, z: 0.05 },
+    // 0 = 腿不动。给大数值时大腿会外张，但不少 PMX 的腿部是 IK/变形骨驱动，
+    // 直接转角会把膝盖附近的蒙皮撕开，所以默认关闭。
+    spread: 0,
   },
   t0: performance.now(),
   paused: false,
@@ -145,6 +149,7 @@ const numParam = (key, fallback) => {
 }
 state.pose.drop = numParam('drop', state.pose.drop)
 state.pose.swing = numParam('swing', state.pose.swing)
+state.pose.spread = numParam('spread', state.pose.spread)
 state.pose.arm.x = numParam('armx', state.pose.arm.x)
 state.pose.arm.y = numParam('army', state.pose.arm.y)
 state.pose.arm.z = numParam('armz', state.pose.arm.z)
@@ -612,7 +617,7 @@ function fit(mesh) {
 function start(item) {
   modelUrl = item.url
   if (item.pose && typeof item.pose === 'object') {
-    for (const key of ['drop', 'swing']) {
+    for (const key of ['drop', 'swing', 'spread']) {
       const value = Number(item.pose[key])
       if (Number.isFinite(value)) state.pose[key] = value
     }
@@ -748,6 +753,16 @@ function start(item) {
         FR: restAim(elbowBoneR, wristR),
       }
       if (!state.armRest.L || !state.armRest.R) state.armBones = null
+
+      // Legs: a small outward splay completes the 大字 shape. Aiming the thigh at
+      // its knee keeps this bone-name agnostic (the role table found them).
+      const thighL = byRole('leftUpperLeg')
+      const thighR = byRole('rightUpperLeg')
+      const kneeL = byRole('leftLowerLeg')
+      const kneeR = byRole('rightLowerLeg')
+      state.legBones = { L: thighL, R: thighR }
+      state.legRest = { L: restAim(thighL, kneeL), R: restAim(thighR, kneeR) }
+      if (!state.legRest.L || !state.legRest.R) state.legBones = null
       state.ready = true
       ready()
       buildExpressionBar()
@@ -914,6 +929,11 @@ function tick() {
       const armSwing = state.pose.swing
       rotateBone(armL, Math.sin(t * 1.3) * 0.02, -armSwing, -armDrop + Math.sin(t * 1.1) * 0.015)
       rotateBone(armR, Math.sin(t * 1.3 + 1) * 0.02, armSwing, armDrop - Math.sin(t * 1.1) * 0.015)
+    }
+    if (state.legBones && state.pose.spread) {
+      const spread = state.pose.spread + Math.sin(t * 0.6) * 0.006
+      aim(state.legBones.L, state.legRest.L, _target.set(spread, -1, 0))
+      aim(state.legBones.R, state.legRest.R, _target.set(-spread, -1, 0))
     }
     if (center) {
       center.position.y = (state.centerBase || 0) + bob + jump * 0.02
