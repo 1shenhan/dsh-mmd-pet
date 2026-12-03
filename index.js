@@ -12,6 +12,7 @@ import { readFile, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { installMode } from './mode.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const STAGE_DIR = path.join(HERE, 'stage')
@@ -84,7 +85,7 @@ function normalizeModels(declared) {
   }))
 }
 
-export const inject = ['webServer']
+export const inject = []
 
 function defaultRoot() {
   // DSH_HOME wins when the host sets it; otherwise a plain per-user folder, so the
@@ -95,7 +96,21 @@ function defaultRoot() {
   return path.join(os.homedir(), 'mmd-models')
 }
 
+/**
+ * One package, two roles:
+ *   - the bundle patch mounts it as a Host plugin (no `role`) to serve the stage;
+ *   - the "MMD 制作" preset mounts it inside a session with `role: 'mode'`, where
+ *     it contributes the workflow prompt and the approval gate and nothing else.
+ */
 export function apply(ctx, config = {}) {
+  if (config && config.role === 'mode') {
+    ctx.inject(['tools', 'systemPrompt'], scope => installMode(scope))
+    return
+  }
+  ctx.inject(['webServer'], scope => installHost(scope, config))
+}
+
+function installHost(ctx, config = {}) {
   const root = config.root ? path.resolve(String(config.root)) : defaultRoot()
   const declared = Array.isArray(config.models) ? config.models : null
   const debug = Boolean(config.debug)

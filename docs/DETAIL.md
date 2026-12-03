@@ -32,8 +32,18 @@
    - 跑完 → 小跳庆祝 +「做完啦！」；
    - 出错 → 左右抖一下 +「出错了…要不要看看？」。
 
-## 外部控制
+## MMD 制作模式（agent preset）
 
+装包时会同时注册一个 Agent 预设「MMD 制作」（模式菜单里选）。它的两半都在 `mode.js`：
+
+- **提示段**：`local:mmd-production`，讲制作纪律（先问清参数、一条命令一个阶段、保护 .blend、先短段后全片、交付三行）。
+- **审批门**：挂在 `tools/pre-execute` 的 waterfall 上。只读工具（`read` / `read_image` / `glob` / `grep` / `list_*` / `job_*` / `todo_write` / `ask_user_question` / `present` / `working_directory`）直接 `next()`；写与执行（`write` / `edit` / `pwsh` / `bash` / `web_*` / office / browser …）返回 `{kind:'ask'}`，由框架弹一次批准；委派与自动化（`subagent*` / `workflow` / `team_task_*` / `schedule_*` / `plugin_manager`）直接 `deny`。
+
+门只负责"请求批准"，真正裁决在会话的审批策略里：**工作区写入**下逐次弹卡；**完全访问**（审批关闭）下框架 fail closed，模式退化成只读。所以用这个模式务必切到工作区写入。
+
+同一个包的两种角色由 `config.role` 区分：bundle patch 里挂的是宿主半（`role` 缺省），预设里挂的是 `role: mode`。
+
+## 外部控制
 宿主页面向 iframe 发消息：
 
 ```js

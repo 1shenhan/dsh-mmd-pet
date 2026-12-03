@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.0.3",
-  "description": "0.0.3 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. Spring-bone hair and skirt, expressions resolved per model, .vmd dances. 表情按面板组合、待机物理换成弹簧骨。",
+  "version": "0.0.4",
+  "description": "0.0.4 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar, plus an \"MMD 制作\" agent preset that asks for approval on every write or command. Spring-bone hair and skirt, expressions resolved per model, .vmd dances.",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
@@ -26,6 +26,7 @@
   },
   "files": [
     "index.js",
+    "mode.js",
     "client.js",
     "stage",
     "cordis.patch.yml",

@@ -1,15 +1,14 @@
 # dsh-mmd-pet
 
-> **0.0.3 · compatibility + polish**
+> **0.0.4 · MMD 制作模式**
 >
-> 0.0.2 把表情、物理、骨骼做成通用的；0.0.3 修安装与使用上的硬伤：
-> `engines` 兼容预发布运行时（`>=0.2.2-0`）、跨平台默认模型目录、`examples/` 与
-> `THIRD_PARTY_NOTICES.md` 真正打进包里、界面文案走 locale、页签隐藏时暂停渲染、
-> 自动打开不再被竞态吞掉、舞台报错会显示出来。详见下文与 `docs/DETAIL.md`。
+> 0.0.2 把表情、物理、骨骼做成通用的；0.0.3 修安装与使用上的硬伤；0.0.4 把
+> 「先确认、再执行、逐次审批」的 MMD 制作预设并进这个包——装一次，既有侧栏角色，
+> 又能在模式菜单里选「MMD 制作」（写入与命令逐次审批，禁止委派绕过）。
 >
-> 0.0.3 fixes the install/use papercuts: CLI prerelease engines, cross-platform
-> default root, packaged examples and notices, localized strings, a paused render
-> loop behind a hidden tab, and a visible error when the model folder is wrong.
+> 0.0.3 fixed install/use papercuts (prerelease engines, cross-platform root,
+> packaged examples/notices, locale strings, paused render loop behind a hidden
+> tab, visible errors). 0.0.4 adds the approval-gated MMD production preset.
 >
 > 安装：`dsh plugin --profile desktop add dsh-mmd-pet`（装完需重启 DSH）。
 
@@ -31,6 +30,15 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Physics** — a built-in spring-bone solver turns the PMX rigid bodies into hair / skirt / sleeve chains with colliders: stable at idle, no ammo.js needed. ammo.js + `MMDAnimationHelper` still drive the rigid bodies while a `.vmd` motion plays.
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
+
+## MMD 制作模式 (agent preset)
+
+Installing this package also registers an agent preset called **MMD 制作**. Selecting it for a session adds two things:
+
+- **A working discipline** (one system-prompt section): settle camera/composition, frame size, fps, frame range, sampling, codec and output names before touching anything; one confirmed stage per command; confirm a recoverable copy before a `.blend`; representative frames and a 10-second clip before the full render; the delivery states what was unconfirmed, what changed, and which parts are placeholders.
+- **An approval gate** on `tools/pre-execute`: read-only tools (`read`, `read_image`, `glob`, `grep`, `list_*`, `job_*`, `todo_write`, `ask_user_question`, `present`, `working_directory`) run directly; anything that writes or executes (`write`, `edit`, `pwsh`, `bash`, `web_*`, office/browser tools…) asks for one approval per call; delegation and automation (`subagent`, `workflow`, `team_task_*`, `schedule_*`, `plugin_manager`) are denied outright, so the mode cannot route around its own gate.
+
+The gate only *requests* approval — the session's approval policy still decides. Use the mode with **workspace-write** permissions; under full access (approvals off) the framework fails closed and the mode becomes read-only on purpose. Skip the preset if you don't want it: it does not affect the sidebar character.
 
 ## Requirements
 

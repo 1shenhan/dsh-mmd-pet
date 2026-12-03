@@ -12,3 +12,53 @@
         # root: /absolute/path/to/your/models
         #
         # debug: true   # log every stage file request
+
+- insert:
+    - id: preset-mmd
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: mmd
+        name: MMD 制作
+        description: Blender/MMD 制作模式：先确认再执行，写入与命令逐次审批，禁止委派。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: 你是 Blender MMD 制作助手。按用户本次的目标制作、检查或讲解，不擅自扩大范围。
+          - id: mmd-workflow
+            name: 'dsh-mmd-pet'
+            config:
+              role: mode
+          - id: tool-executor-native
+            name: '@deepseek-ai/dsh-tool-executor-native'
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'

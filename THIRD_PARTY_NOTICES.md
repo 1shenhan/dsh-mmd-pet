@@ -44,3 +44,8 @@ build your own and point `models.json` at them.
   the ideas, not the source: the GPL-3.0 code was not copied or translated, so
   this package stays MIT. See `docs/VRMIFY-NOTES.md` for what was learned and
   what was deliberately left out.
+
+- **dsh-mmd-mode** (community DSH preset, no license file) — the idea of pairing
+  a Blender/MMD workflow prompt with a per-call approval gate in this harness.
+  The prompt text and the gate in `mode.js` were written for this package; no
+  source, prompt text or asset from that project is included.
