@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
       'dock.label': '千咲',
       'pet.open': '打开 MMD 伙伴',
       'stage.error': '模型没有加载出来。检查插件配置里的 root 是否指向放 models.json 的目录。',
+      'stage.timeout': '面板一直没有响应。可能是插件宿主半没有加载（重启一次 DSH），或模型文件太大还在读。',
     }
 
     const BUTTON_STYLE = {
@@ -130,6 +131,13 @@ window.__ModuleLoader__.load({
           React.useEffect(() => {
             const url = `/mmd-pet/api/ping?stage=mounted&session=${encodeURIComponent(sessionId || '')}&v=${STAGE_VERSION}`
             fetch(url, { cache: 'no-store' }).catch(() => {})
+          }, [])
+
+          // An iframe that 404s stays blank and fires no error event, so a broken
+          // host half used to look like a white panel. Say something instead.
+          React.useEffect(() => {
+            const timer = setTimeout(() => setFailure(t('stage.timeout')), 25000)
+            return () => clearTimeout(timer)
           }, [])
 
           // The stage reports ready / error back through postMessage. Errors used to

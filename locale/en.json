@@ -18,6 +18,7 @@
     "open": "Open the MMD companion"
   },
   "stage": {
-    "error": "The model did not load. Check that the plugin's root points at the folder holding models.json."
+    "error": "The model did not load. Check that the plugin's root points at the folder holding models.json.",
+    "timeout": "The panel never answered. The plugin host half may not have loaded (restart DSH once), or the model is still loading."
   }
 }
