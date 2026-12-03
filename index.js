@@ -208,6 +208,13 @@ function installHost(ctx, config = {}) {
       return serveFile(res, root, pathname.slice(ROUTE.length), true)
     }
 
+    // Motions live under the same root (motions.json lists them relative to it);
+    // without this route every ♫ button 404s and the stage reports
+    // "动作加载失败".
+    if (pathname.startsWith(ROUTE + '/motions/')) {
+      return serveFile(res, root, pathname.slice(ROUTE.length), true)
+    }
+
     return send(res, 404, {}, 'not found')
   }
 
