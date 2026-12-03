@@ -102,12 +102,16 @@ function defaultRoot() {
  *   - the "MMD 制作" preset mounts it inside a session with `role: 'mode'`, where
  *     it contributes the workflow prompt and the approval gate and nothing else.
  */
-export function apply(ctx, config = {}) {
-  if (config && config.role === 'mode') {
+export function apply(ctx, config) {
+  // A patch row whose `config:` block holds only comments arrives as null, and a
+  // default parameter does not cover null — that used to throw here and leave the
+  // stage route unregistered (blank sidebar tab).
+  const options = config && typeof config === 'object' ? config : {}
+  if (options.role === 'mode') {
     ctx.inject(['tools', 'systemPrompt'], scope => installMode(scope))
     return
   }
-  ctx.inject(['webServer'], scope => installHost(scope, config))
+  ctx.inject(['webServer'], scope => installHost(scope, options))
 }
 
 function installHost(ctx, config = {}) {
