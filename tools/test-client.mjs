@@ -133,8 +133,8 @@ const captured = { tabs: [], slots: [] }
 const LOCALE = {
   'sidebar.title': '千咲',
   'sidebar.guide': 'MMD 伙伴',
-  'footer.label': '千咲',
-  'dock.label': '千咲',
+  'footer.label': 'Pet',
+  'dock.label': 'Pet',
   'pet.open': '打开 MMD 伙伴',
   'mode.pet': '伙伴',
   'studio.label': '制作台',
@@ -166,10 +166,12 @@ moduleExports.apply(fakeCtx)
 check('注册了页签类型', captured.tabs.length === 1 && captured.tabs[0].id === 'dsh-mmd-pet')
 const tabSlot = captured.slots.find(item => item.slot.name === 'sidebar.right.pane.tab')
 check('注册了页签主体', Boolean(tabSlot) && typeof tabSlot.component === 'function')
-const footerIds = captured.slots
-  .filter(item => item.slot.name === 'sidebar.footer.action')
-  .map(item => item.slot.id)
-check('侧栏 footer 有「千咲」和「制作台」两个入口', footerIds.includes('mmd-pet') && footerIds.includes('mmd-pet-studio'), footerIds.join(','))
+const footerSlots = captured.slots.filter(item => item.slot.name === 'sidebar.footer.action')
+const footerIds = footerSlots.map(item => item.slot.id)
+check('侧栏 footer 只留一个入口', footerIds.length === 1 && footerIds[0] === 'mmd-pet', footerIds.join(','))
+const footerTree = footerSlots[0].component({})
+const footerButton = typeof footerTree.type === 'function' ? footerTree.type(footerTree.props) : footerTree
+check('footer 按钮文案是 Pet', textOf(footerButton).includes('Pet'), textOf(footerButton))
 
 Stage = tabSlot.component
 runtime.render = () => {

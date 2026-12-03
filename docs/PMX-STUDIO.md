@@ -24,7 +24,8 @@ tools/
 ```
 
 宿主半（`index.js`）新增 `/mmd-pet/studio/`、`/mmd-pet/pmx/` 与
-`/mmd-pet/api/pmx/{files,save,register}` 四组路由；侧栏底部加「制作台」入口。
+`/mmd-pet/api/pmx/{files,save,register}` 四组路由；侧栏底部只留一个「Pet」入口
+（打开页签），制作台在页签顶部的模式栏里切换。
 
 制作台同时被嵌进「千咲」页签：页签顶部一条模式栏切换「伙伴 / 制作台」，切换时
 重建 iframe（舞台是 WebGL 页，两个都活着会双倍吃显存/模型内存）。嵌入时 URL 带

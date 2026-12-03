@@ -20,7 +20,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 
 ## What it does
 
-- **Right-sidebar tab** — one tab type (`mmd-pet`) registered on the shipped right Sidebar; a footer button and a composer-dock pill open it, and it may open once automatically per browser session.
+- **Right-sidebar tab** — one tab type (`mmd-pet`) registered on the shipped right Sidebar; a single **Pet** footer button and a composer-dock pill open it, and it may open once automatically per browser session.
 - **Two faces in one tab (0.1.0)** — a small mode bar at the top switches between **伙伴** (the stage) and **制作台** (the editor); the editor also opens as a full page for a big window.
 - **Real MMD rendering** — three.js `MMDLoader` reads `.pmx` directly: textures, toon materials and outlines all come from the model itself. No format conversion.
 - **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and **spring-bone hair and skirt** that swing when she moves.
@@ -37,8 +37,8 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 
 ![PMX studio](docs/preview-studio.png)
 
-Open it from the mode bar at the top of the 千咲 tab (**🛠 制作台**), from the footer
-link, or at `/mmd-pet/studio/index.html`. In the sidebar it switches to a narrow layout
+Open it from the mode bar at the top of the 千咲 tab (**🛠 制作台**), or at
+`/mmd-pet/studio/index.html`. In the sidebar it switches to a narrow layout
 (model list becomes a drawer, viewport on top, the five panels below); the full-page
 version is nicer when you want room. `?embed=1` forces the narrow layout.
 

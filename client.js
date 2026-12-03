@@ -23,8 +23,8 @@ window.__ModuleLoader__.load({
     const FALLBACK = {
       'sidebar.title': '千咲',
       'sidebar.guide': 'MMD 伙伴：待机、跟随、点一下有反应',
-      'footer.label': '千咲',
-      'dock.label': '千咲',
+      'footer.label': 'Pet',
+      'dock.label': 'Pet',
       'pet.open': '打开 MMD 伙伴',
       'mode.pet': '伙伴',
       'studio.label': '制作台',
@@ -341,24 +341,6 @@ window.__ModuleLoader__.load({
         }, function FooterEntry() {
           return h(PetButton, { variant: 'footer', onOpen: openPetSafely, label: t('footer.label') })
         })), 'mmd-pet: footer action')
-
-        // The studio is a full editor page: it does not fit a 360px sidebar tab,
-        // so the entry is a plain link to the host route (a real anchor is far
-        // more reliable than window.open inside the desktop shell).
-        ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-          name: 'sidebar.footer.action',
-          id: 'mmd-pet-studio',
-          order: 41,
-          label: () => t('studio.label'),
-        }, function StudioEntry() {
-          return h('a', {
-            href: '/mmd-pet/studio/index.html',
-            target: '_blank',
-            rel: 'noopener noreferrer',
-            title: t('studio.open'),
-            style: { ...FOOTER_STYLE, textDecoration: 'none' },
-          }, h('span', { 'aria-hidden': true }, '🛠'), h('span', null, t('studio.label')))
-        })), 'mmd-pet: studio footer action')
 
         ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',

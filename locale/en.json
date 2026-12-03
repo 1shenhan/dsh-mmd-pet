@@ -9,10 +9,10 @@
     "guide": "MMD companion: idle motion, mouse follow, reacts to clicks"
   },
   "footer": {
-    "label": "Chisa"
+    "label": "Pet"
   },
   "dock": {
-    "label": "Chisa"
+    "label": "Pet"
   },
   "pet": {
     "open": "Open the MMD companion"
