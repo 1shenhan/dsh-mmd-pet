@@ -16,7 +16,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 
 > Built for [DeepSeek Harness](https://github.com/anywhere-labs/deepseek-harness-desktop) Desktop 0.2.2+ — a Web client plugin plus a tiny host half that serves local model files.
 
-![preview](docs/preview.png)
+
 
 ## What it does
 
