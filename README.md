@@ -1,16 +1,15 @@
 # dsh-mmd-pet
 
-> **0.0.4 · MMD 制作模式**
+> **0.0.5 · 舞蹈不再甩头发**
 >
-> 0.0.2 把表情、物理、骨骼做成通用的；0.0.3 修安装与使用上的硬伤；0.0.4 把
-> 「先确认、再执行、逐次审批」的 MMD 制作预设并进这个包——装一次，既有侧栏角色，
-> 又能在模式菜单里选「MMD 制作」（写入与命令逐次审批，禁止委派绕过）。
->
-> 0.0.3 fixed install/use papercuts (prerelease engines, cross-platform root,
-> packaged examples/notices, locale strings, paused render loop behind a hidden
-> tab, visible errors). 0.0.4 adds the approval-gated MMD production preset.
+> 0.0.2 把表情、物理、骨骼做成通用的；0.0.3 修安装与使用；0.0.4 并入「MMD 制作」
+> 预设（逐次审批门）；0.0.5 把 **VMD 舞蹈的头发/裙摆也交给弹簧骨**——之前走
+> ammo 真刚体，头部一动头发就被激发到炸开。0.0.5 also serves `/mmd-pet/motions/`
+> (every `.vmd` used to 404) and points `repository` at this GitHub repo.
 >
 > 安装：`dsh plugin --profile desktop add dsh-mmd-pet`（装完需重启 DSH）。
+>
+> 仓库：<https://github.com/1shenhan/dsh-mmd-pet>
 
 Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as a small companion: she breathes, follows your pointer, reacts when clicked, answers your session state, and can dance to real `.vmd` motions.
 

@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.0.4",
-  "description": "0.0.4 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar, plus an \"MMD 制作\" agent preset that asks for approval on every write or command. Spring-bone hair and skirt, expressions resolved per model, .vmd dances.",
+  "version": "0.0.5",
+  "description": "0.0.5 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. Spring-bone hair and skirt (idle and .vmd dances), expressions resolved per model, plus an approval-gated MMD production preset.",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
