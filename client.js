@@ -3,8 +3,9 @@
  *
  * Registers one right-sidebar tab type whose body is an <iframe> pointing at the
  * host's /mmd-pet/stage shell, plus two small entry points (sidebar footer and
- * composer dock). The iframe owns all rendering; this half only forwards the
- * session's run state so the character can react to it.
+ * composer dock). The iframe owns all rendering; this half forwards the
+ * session's run state, surfaces load errors, and pauses the stage while the tab
+ * is hidden.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-mmd-pet',
@@ -14,9 +15,19 @@ window.__ModuleLoader__.load({
 
     const TYPE_ID = 'dsh-mmd-pet'
     const KIND = 'mmd-pet'
-    const TITLE = '千咲'
+    const NS = 'dsh-mmd-pet'
     const DEFAULT_MODEL = 'chisa-swim'
-    const STAGE_VERSION = 5
+    const STAGE_VERSION = 6
+
+    // Used when the host has no locale service, or a key is missing from it.
+    const FALLBACK = {
+      'sidebar.title': '千咲',
+      'sidebar.guide': 'MMD 伙伴：待机、跟随、点一下有反应',
+      'footer.label': '千咲',
+      'dock.label': '千咲',
+      'pet.open': '打开 MMD 伙伴',
+      'stage.error': '模型没有加载出来。检查插件配置里的 root 是否指向放 models.json 的目录。',
+    }
 
     const BUTTON_STYLE = {
       display: 'inline-flex',
@@ -31,6 +42,27 @@ window.__ModuleLoader__.load({
     const FOOTER_STYLE = { ...BUTTON_STYLE, width: '100%', padding: '6px 10px', borderRadius: 8 }
     const DOCK_STYLE = { ...BUTTON_STYLE, padding: '2px 10px', borderRadius: 999, fontSize: 12 }
 
+    /** Translate through the host locale, falling back to the built-in strings. */
+    function makeTranslator(ctx) {
+      let bound = null
+      try {
+        if (ctx && ctx.locale && typeof ctx.locale.bind === 'function') bound = ctx.locale.bind(NS)
+      } catch (error) {
+        void error
+      }
+      return function t(key) {
+        if (bound) {
+          try {
+            const value = bound(key)
+            if (typeof value === 'string' && value) return value
+          } catch (error) {
+            void error
+          }
+        }
+        return FALLBACK[key] || key
+      }
+    }
+
     /** A session status row → the mood the stage understands. */
     function moodOf(status) {
       if (!status) return 'idle'
@@ -41,76 +73,164 @@ window.__ModuleLoader__.load({
       return 'idle'
     }
 
-    function PetButton({ variant, onOpen }) {
-      const style = variant === 'footer' ? FOOTER_STYLE : DOCK_STYLE
-      return h('button', {
-        type: 'button',
-        title: TITLE,
-        onClick: onOpen,
-        style,
-      }, h('span', { 'aria-hidden': true }, '🎎'), h('span', null, TITLE))
-    }
-
-    function Stage(props) {
-      const ref = React.useRef(null)
-      const read = props && typeof props.useSessionStatus === 'function' ? props.useSessionStatus : null
-      const sessionId = props && props.sessionId
-
-      // The hook must be called unconditionally; tolerate either a selector hook
-      // (returns the picked value) or a plain snapshot hook (returns the map).
-      let status
-      try {
-        const raw = read ? read(map => (sessionId ? map.get(sessionId) : undefined)) : undefined
-        status = raw instanceof Map ? (sessionId ? raw.get(sessionId) : undefined) : raw
-      } catch (error) {
-        void error
-      }
-
-      const push = React.useCallback(() => {
-        const frame = ref.current
-        if (frame && frame.contentWindow) {
-          frame.contentWindow.postMessage({ type: 'mmd-pet:mood', value: moodOf(status) }, '*')
-        }
-      }, [status])
-
-      React.useEffect(() => { push() }, [push])
-
-      React.useEffect(() => {
-        const url = `/mmd-pet/api/ping?stage=mounted&session=${encodeURIComponent(sessionId || '')}&v=${STAGE_VERSION}`
-        fetch(url, { cache: 'no-store' }).catch(() => {})
-      }, [])
-
-      return h('iframe', {
-        ref,
-        src: `/mmd-pet/stage/index.html?model=${encodeURIComponent(DEFAULT_MODEL)}&v=${STAGE_VERSION}`,
-        title: TITLE,
-        allow: 'autoplay',
-        onLoad: push,
-        onError: () => {
-          fetch(`/mmd-pet/api/ping?error=iframe-onerror&v=${STAGE_VERSION}`, { cache: 'no-store' }).catch(() => {})
-        },
-        style: {
-          width: '100%',
-          height: '100%',
-          minHeight: 280,
-          border: '0',
-          display: 'block',
-          backgroundColor: 'transparent',
-        },
-      })
-    }
-
     return {
       inject: ['slots', 'layout', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
-        const openPet = () => {
+        const t = makeTranslator(ctx)
+        const TITLE = () => t('sidebar.title')
+
+        function PetButton({ variant, onOpen, label }) {
+          const style = variant === 'footer' ? FOOTER_STYLE : DOCK_STYLE
+          return h('button', {
+            type: 'button',
+            title: label,
+            onClick: onOpen,
+            style,
+          }, h('span', { 'aria-hidden': true }, '🎎'), h('span', null, label))
+        }
+
+        function Stage(props) {
+          const ref = React.useRef(null)
+          const read = props && typeof props.useSessionStatus === 'function' ? props.useSessionStatus : null
+          const sessionId = props && props.sessionId
+          const [failure, setFailure] = React.useState('')
+          const [onScreen, setOnScreen] = React.useState(true)
+
+          // The tab host can tell us whether this tab is the visible one; when it
+          // cannot, we watch the iframe with an IntersectionObserver instead.
+          let tabInfo = null
+          try {
+            tabInfo = props && typeof props.useTabInfo === 'function' ? props.useTabInfo() : null
+          } catch (error) {
+            void error
+          }
+          const tabActive = tabInfo && typeof tabInfo === 'object' && 'active' in tabInfo
+            ? tabInfo.active !== false
+            : null
+
+          // The hook must be called unconditionally; tolerate either a selector hook
+          // (returns the picked value) or a plain snapshot hook (returns the map).
+          let status
+          try {
+            const raw = read ? read(map => (sessionId ? map.get(sessionId) : undefined)) : undefined
+            status = raw instanceof Map ? (sessionId ? raw.get(sessionId) : undefined) : raw
+          } catch (error) {
+            void error
+          }
+
+          const push = React.useCallback(() => {
+            const frame = ref.current
+            if (frame && frame.contentWindow) {
+              frame.contentWindow.postMessage({ type: 'mmd-pet:mood', value: moodOf(status) }, '*')
+            }
+          }, [status])
+
+          React.useEffect(() => { push() }, [push])
+
+          React.useEffect(() => {
+            const url = `/mmd-pet/api/ping?stage=mounted&session=${encodeURIComponent(sessionId || '')}&v=${STAGE_VERSION}`
+            fetch(url, { cache: 'no-store' }).catch(() => {})
+          }, [])
+
+          // The stage reports ready / error back through postMessage. Errors used to
+          // be swallowed here, so a broken model folder looked like a blank page.
+          React.useEffect(() => {
+            const onMessage = event => {
+              const frame = ref.current
+              if (!frame || !frame.contentWindow || event.source !== frame.contentWindow) return
+              const data = event.data
+              if (!data || typeof data !== 'object') return
+              if (data.type === 'mmd-pet:error') {
+                setFailure(String(data.message || 'error'))
+                fetch(`/mmd-pet/api/ping?stage=error&v=${STAGE_VERSION}`, { cache: 'no-store' }).catch(() => {})
+              } else if (data.type === 'mmd-pet:ready') {
+                setFailure('')
+              }
+            }
+            window.addEventListener('message', onMessage)
+            return () => window.removeEventListener('message', onMessage)
+          }, [])
+
+          React.useEffect(() => {
+            if (tabActive !== null) return undefined
+            const frame = ref.current
+            if (!frame || typeof IntersectionObserver !== 'function') return undefined
+            const observer = new IntersectionObserver(entries => {
+              for (const entry of entries) setOnScreen(entry.isIntersecting)
+            }, { threshold: 0.01 })
+            observer.observe(frame)
+            return () => observer.disconnect()
+          }, [tabActive])
+
+          // Hidden tab: tell the stage to stop its render loop (WebGL keeps burning
+          // GPU otherwise, because the iframe stays mounted).
+          const paused = tabActive === null ? !onScreen : !tabActive
+          React.useEffect(() => {
+            const frame = ref.current
+            if (!frame || !frame.contentWindow) return
+            frame.contentWindow.postMessage({ type: 'mmd-pet:pause', value: paused }, '*')
+          }, [paused])
+
+          const children = [
+            h('iframe', {
+              key: 'frame',
+              ref,
+              src: `/mmd-pet/stage/index.html?model=${encodeURIComponent(DEFAULT_MODEL)}&v=${STAGE_VERSION}`,
+              title: TITLE(),
+              allow: 'autoplay',
+              onLoad: () => { push() },
+              onError: () => {
+                setFailure(t('stage.error'))
+                fetch(`/mmd-pet/api/ping?error=iframe-onerror&v=${STAGE_VERSION}`, { cache: 'no-store' }).catch(() => {})
+              },
+              style: {
+                width: '100%',
+                height: '100%',
+                minHeight: 280,
+                border: '0',
+                display: 'block',
+                backgroundColor: 'transparent',
+              },
+            }),
+          ]
+          if (failure) {
+            children.push(h('div', {
+              key: 'error',
+              style: {
+                position: 'absolute',
+                left: 8,
+                right: 8,
+                bottom: 8,
+                padding: '6px 10px',
+                borderRadius: 8,
+                fontSize: 12,
+                lineHeight: 1.5,
+                color: '#8a2b22',
+                background: 'rgba(255,240,238,.96)',
+                border: '1px solid rgba(196,88,72,.45)',
+              },
+            }, t('stage.error')))
+          }
+
+          return h('div', {
+            style: { position: 'relative', width: '100%', height: '100%' },
+          }, children)
+        }
+
+        function openPet() {
+          // openTab throws while the host has not mounted its session surface yet;
+          // keep that exception visible to the caller so nothing is marked as done.
+          ctx.sidebarRight.openTab(KIND)
           try {
             ctx.layout.openRightbar(true, false)
           } catch (error) {
             void error
           }
+        }
+
+        function openPetSafely() {
           try {
-            ctx.sidebarRight.openTab(KIND)
+            openPet()
           } catch (error) {
             void error
           }
@@ -121,12 +241,12 @@ window.__ModuleLoader__.load({
           kind: KIND,
           multiple: false,
           keepMounted: true,
-          title: () => TITLE,
+          title: () => t('sidebar.title'),
           guide: [{
             id: 'mmd-pet',
             order: 30,
-            title: () => TITLE,
-            description: () => 'MMD 伙伴：待机、跟随、点一下有反应',
+            title: () => t('sidebar.title'),
+            description: () => t('sidebar.guide'),
           }],
         }), 'mmd-pet: tab type')
 
@@ -139,27 +259,54 @@ window.__ModuleLoader__.load({
           name: 'sidebar.footer.action',
           id: 'mmd-pet',
           order: 40,
-          label: () => TITLE,
-        }, function FooterEntry() { return h(PetButton, { variant: 'footer', onOpen: openPet }) })), 'mmd-pet: footer action')
+          label: () => t('footer.label'),
+        }, function FooterEntry() {
+          return h(PetButton, { variant: 'footer', onOpen: openPetSafely, label: t('footer.label') })
+        })), 'mmd-pet: footer action')
 
         ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',
           id: 'mmd-pet',
           order: 60,
-        }, function DockEntry() { return h(PetButton, { variant: 'dock', onOpen: openPet }) })), 'mmd-pet: composer dock')
+        }, function DockEntry() {
+          return h(PetButton, { variant: 'dock', onOpen: openPetSafely, label: t('dock.label') })
+        })), 'mmd-pet: composer dock')
 
         // Open once per browser session so the pet is discoverable without hunting.
+        // The host may not have mounted its session surface at boot, and openTab
+        // throws until it has: retry a few times and only remember the open once it
+        // actually worked.
         ctx.effect(() => {
-          const timer = setTimeout(() => {
+          let cancelled = false
+          let timer = 0
+          const attempt = left => {
+            if (cancelled) return
             try {
-              if (sessionStorage.getItem('mmd-pet:auto-opened')) return
-              sessionStorage.setItem('mmd-pet:auto-opened', '1')
               openPet()
             } catch (error) {
               void error
+              if (left > 0) timer = setTimeout(() => attempt(left - 1), 300)
+              return
             }
+            try {
+              sessionStorage.setItem('mmd-pet:auto-opened', '1')
+            } catch (error) {
+              void error
+            }
+          }
+          timer = setTimeout(() => {
+            let seen = false
+            try {
+              seen = sessionStorage.getItem('mmd-pet:auto-opened') === '1'
+            } catch (error) {
+              void error
+            }
+            if (!seen) attempt(10)
           }, 1200)
-          return () => clearTimeout(timer)
+          return () => {
+            cancelled = true
+            clearTimeout(timer)
+          }
         }, 'mmd-pet: first-open')
       },
     }

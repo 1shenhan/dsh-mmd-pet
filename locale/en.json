@@ -5,6 +5,19 @@
     "detail": "docs/DETAIL.md"
   },
   "sidebar": {
-    "title": "Chisa"
+    "title": "Chisa",
+    "guide": "MMD companion: idle motion, mouse follow, reacts to clicks"
+  },
+  "footer": {
+    "label": "Chisa"
+  },
+  "dock": {
+    "label": "Chisa"
+  },
+  "pet": {
+    "open": "Open the MMD companion"
+  },
+  "stage": {
+    "error": "The model did not load. Check that the plugin's root points at the folder holding models.json."
   }
 }

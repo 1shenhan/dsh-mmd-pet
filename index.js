@@ -1,7 +1,7 @@
 /**
  * dsh-mmd-pet — host half.
  *
- * Registers one anonymous prefix route that serves
+ * Registers one prefix route that serves
  *   /mmd-pet/stage/**   the viewer shell (this package's stage folder)
  *   /mmd-pet/models/**  PMX models and textures from config.root
  *   /mmd-pet/motions/** VMD motion files from config.root
@@ -9,6 +9,7 @@
  * The client tab is only an <iframe> pointing at that shell.
  */
 import { readFile, stat } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -85,22 +86,41 @@ function normalizeModels(declared) {
 
 export const inject = ['webServer']
 
+function defaultRoot() {
+  // DSH_HOME wins when the host sets it; otherwise a plain per-user folder, so the
+  // same config works on Windows, macOS and Linux (and never turns "D:/" into a
+  // relative directory called "D:" elsewhere).
+  const home = process.env.DSH_HOME
+  if (home) return path.join(home, 'storages', 'mmd-pet-models')
+  return path.join(os.homedir(), 'mmd-models')
+}
+
 export function apply(ctx, config = {}) {
-  const root = config.root || 'D:/mmd-models'
+  const root = config.root ? path.resolve(String(config.root)) : defaultRoot()
   const declared = Array.isArray(config.models) ? config.models : null
-  let cached = null
+  const debug = Boolean(config.debug)
+  // models.json is re-read when its mtime changes, so editing it does not need a
+  // host restart.
+  let cached = { at: 0, mtime: -1, models: [] }
+  let loggedStage = false
 
   async function listModels() {
     if (declared && declared.length) return normalizeModels(declared)
-    if (cached) return cached
+    const file = path.join(root, 'models.json')
+    const info = await stat(file).catch(() => null)
+    const mtime = info ? info.mtimeMs : -1
+    if (cached.mtime === mtime && Date.now() - cached.at < 1000) return cached.models
+    let models = []
     try {
-      const raw = await readFile(path.join(root, 'models.json'), 'utf8')
-      cached = normalizeModels(JSON.parse(raw).models)
+      const raw = await readFile(file, 'utf8')
+      models = normalizeModels(JSON.parse(raw).models)
     } catch (error) {
-      ctx.logger?.warn?.(`[mmd-pet] models.json unavailable: ${error && error.message ? error.message : error}`)
-      cached = []
+      if (cached.mtime !== mtime) {
+        ctx.logger?.warn?.(`[mmd-pet] models.json unavailable: ${error && error.message ? error.message : error}`)
+      }
     }
-    return cached
+    cached = { at: Date.now(), mtime, models }
+    return models
   }
 
   async function send(res, status, headers, body) {
@@ -117,7 +137,7 @@ export function apply(ctx, config = {}) {
     res.writeHead(200, {
       'content-type': mimeOf(file),
       'content-length': String(body.length),
-      'cache-control': cache ? 'public, max-age=86400' : 'no-store',
+      'cache-control': cache ? 'public, max-age=300' : 'no-store',
       'x-content-type-options': 'nosniff',
     })
     res.end(body)
@@ -157,7 +177,11 @@ export function apply(ctx, config = {}) {
     }
 
     if (pathname.startsWith(ROUTE + '/stage/')) {
-      ctx.logger?.info?.(`[mmd-pet] stage ${pathname}`)
+      if (debug) ctx.logger?.info?.(`[mmd-pet] stage ${pathname}`)
+      else if (!loggedStage) {
+        loggedStage = true
+        ctx.logger?.info?.('[mmd-pet] stage serving started (set config.debug to log each file)')
+      }
       return serveFile(res, STAGE_DIR, pathname.slice((ROUTE + '/stage').length), false)
     }
 
@@ -171,7 +195,6 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: ROUTE,
-    auth: 'anonymous',
     handler,
   }), 'mmd-pet: static routes')
 

@@ -24,7 +24,7 @@
 
    VMD 动作放在 `<root>/motions/`，在 `<root>/motions.json` 里登记（`id` / `title` / `path`），面板里就会出现对应的 ♫ 按钮；播放结束自动回到待机姿势。
 
-   **物理**：舞台加载了 ammo.js（Bullet）+ three 的 `MMDAnimationHelper`，用 PMX 自带刚体模拟头发与裙摆，**播放 VMD 动作时自动开启**（甩得最明显）。待机默认不开物理（交叠手臂与裙摆刚体持续碰撞会让裙摆约 9 秒后炸开），改用**程序化微动**代替：90 根头发/裙摆骨骼按相位差轻摆 + 整体缓慢左右摇摆 + 呼吸起伏，所以不开物理也有"活着"的感觉。⚙ 面板可勾「待机也开物理（不稳）」，炸了按「物理重置」。
+   **物理**：待机默认用**弹簧骨**（`stage/mmlib/spring.js`：把 PMX 刚体读成头发/裙摆/袖子的链，加碰撞体，用 Verlet 求解），稳定且能甩得起来，不需要 wasm。播放 VMD 时改由 ammo.js（Bullet）+ three 的 `MMDAnimationHelper` 驱动真刚体（最接近 MMD 原味）。⚙ 面板「待机物理」三选一：弹簧骨（推荐）/ ammo（易炸）/ 关，另配「物理重置」。
 
 8. 会话状态联动（插件自动读取当前会话的 UI 状态）：
    - 模型正在跑 → 歪头思考 + 「在想什么呢…」；
@@ -48,9 +48,24 @@ iframe.contentWindow.postMessage({ type: 'mmd-pet:expression', value: 'smile' },
 
 ## 模型与贴图
 
-插件只提供渲染，不打包模型。`config.root` 指向本地模型根目录，插件的静态路由把 `/mmd-pet/models/` 映射过去；`config.models` 每一条给出 `id`、`title` 和相对 `root` 的 `.pmx` 路径。
+插件只提供渲染，不打包模型。`config.root` 指向本地模型根目录（不写就是 `$DSH_HOME/storages/mmd-pet-models`，没有 `DSH_HOME` 则是 `~/mmd-models`），插件的静态路由把 `/mmd-pet/models/` 映射过去；`config.models` 每一条给出 `id`、`title` 和相对 `root` 的 `.pmx` 路径。
 
 PMX 内部记录的是相对 PMX 文件的贴图路径（常见 `textures\xxx.png`、`spa\toon_*.png`），所以解压模型时目录结构必须原样保留。
+
+模型列表里没有 `chisa-swim` 时会自动回落到第一条（第一条就是默认模型）；舞台也可以直接用 `?model=<id>` 指定。
+
+### 待机姿态参数
+
+`models.json` 每条可以带 `pose`，覆盖默认的交叠站姿；也可用同名 URL 参数临时试：
+
+| 键 | 含义 | URL 参数 |
+|---|---|---|
+| `drop` | 手臂下垂量（0–1） | `drop` |
+| `swing` | 手臂前后摆幅 | `swing` |
+| `arm` | 上臂朝向 `{x,y,z}` | `armx` / `army` / `armz` |
+| `fore` | 前臂朝向 `{x,y,z}` | `forex` / `forey` / `forez` |
+
+`models.json` 里的 `pose` 会覆盖 URL 参数。相机另有两个调试参数：`zoom`（缩放）和 `looky`（视线高度比例，0–1）。
 
 ## 已知限制
 

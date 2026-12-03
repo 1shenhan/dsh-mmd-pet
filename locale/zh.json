@@ -5,6 +5,19 @@
     "detail": "docs/DETAIL.md"
   },
   "sidebar": {
-    "title": "千咲"
+    "title": "千咲",
+    "guide": "MMD 伙伴：待机、跟随、点一下有反应"
+  },
+  "footer": {
+    "label": "千咲"
+  },
+  "dock": {
+    "label": "千咲"
+  },
+  "pet": {
+    "open": "打开 MMD 伙伴"
+  },
+  "stage": {
+    "error": "模型没有加载出来。检查插件配置里的 root 是否指向放 models.json 的目录。"
   }
 }

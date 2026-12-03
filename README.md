@@ -1,13 +1,15 @@
 # dsh-mmd-pet
 
-> **0.0.2 · spring bones + model-agnostic expressions**
+> **0.0.3 · compatibility + polish**
 >
-> 0.0.1 是打通打包链路的第一版；0.0.2 把三件"只对千咲调过"的部分做成了通用的：
-> 表情按面板组合、任意 PMX 都能解析；待机物理换成弹簧骨（不再炸）；骨骼语义按 VRM humanoid 统一。
-> 详见 [`docs/VRMIFY-NOTES.md`](docs/VRMIFY-NOTES.md)。
+> 0.0.2 把表情、物理、骨骼做成通用的；0.0.3 修安装与使用上的硬伤：
+> `engines` 兼容预发布运行时（`>=0.2.2-0`）、跨平台默认模型目录、`examples/` 与
+> `THIRD_PARTY_NOTICES.md` 真正打进包里、界面文案走 locale、页签隐藏时暂停渲染、
+> 自动打开不再被竞态吞掉、舞台报错会显示出来。详见下文与 `docs/DETAIL.md`。
 >
-> 0.0.1 was the packaging smoke test. 0.0.2 makes expressions, physics and skeleton
-> handling model-agnostic — see `docs/VRMIFY-NOTES.md` for the reasoning.
+> 0.0.3 fixes the install/use papercuts: CLI prerelease engines, cross-platform
+> default root, packaged examples and notices, localized strings, a paused render
+> loop behind a hidden tab, and a visible error when the model folder is wrong.
 >
 > 安装：`dsh plugin --profile desktop add dsh-mmd-pet`（装完需重启 DSH）。
 
@@ -34,7 +36,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 
 | | |
 |---|---|
-| DSH | Desktop `0.2.2` or newer (`engines.dsh`) |
+| DSH | Desktop `0.2.2` or newer — release **and** pre-release (`engines.dsh: ">=0.2.2-0"`) |
 | Browser runtime | WebGL 2 (three.js r170) |
 | Physics | WebAssembly (optional — disabled automatically if unavailable) |
 | Disk | your own `.pmx` models + textures, a few hundred MB at most |
@@ -69,14 +71,14 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
       "id": "chisa-swim",
       "title": "千咲·泳装",
       "path": "models/chisa-swim/千咲.pmx",
-      "pose": { "out": 0.28, "fwd": 0.46 }
+      "pose": { "arm": { "x": 0.26, "y": -1, "z": 0.3 }, "fore": { "x": -0.46, "y": -0.1, "z": 0.88 } }
     }
   ]
 }
 ```
 
 - `path` is relative to `root`; keep the model's own folder layout (PMX stores texture paths relative to the `.pmx`).
-- `pose` is optional per-model tweaking for the idle arm pose (`out` = outward, `fwd` = forward). Folded hands sit on some skirts otherwise — raise `fwd` if the hands clip.
+- `pose` is optional and overrides the URL parameters below. It accepts the same keys the stage reads: `drop` (arm lowered, 0–1), `swing` (arm swing, radians) and `arm` / `fore` — each a direction `{x,y,z}` for the upper arm and the forearm. The defaults are the hands-folded-in-front pose; lower `drop` or change `arm`/`fore` if the hands clip on a different model.
 
 `motions.json` — optional `.vmd` dances:
 
@@ -103,7 +105,7 @@ Or set `config.models` directly in the patch if you prefer keeping everything in
 | Double click | reset everything |
 | Click | random reaction + line |
 
-Settings (⚙, top right): show axes / idle physics (experimental) / reset / physics reset / action buttons / motion buttons.
+Settings (⚙, top right): show axes / idle physics (spring bones · ammo · off) / reset / physics reset / action buttons / motion buttons.
 
 ## Host API
 
@@ -121,12 +123,14 @@ frame.contentWindow.postMessage({ type: 'mmd-pet:action', value: 'wave' }, '*')
 `expression`: `neutral` / `smile` / `laugh` / `surprise` / `angry` / `sad` / `shy` / `wink` / `star`.
 `action`: `wave` / `nod` / `shake` / `bow` / `spin` / `jump` / `stretch`.
 
+The stage answers with `{type:'mmd-pet:ready'}` or `{type:'mmd-pet:error', message}`; the tab body listens and shows the message instead of leaving a blank frame. The tab body also sends `{type:'mmd-pet:pause', value:boolean}` — while the tab is hidden the stage stops its render loop instead of burning GPU behind the panel.
+
 Inside the stage everything is also reachable through `window.__mmd` (useful for automation and debugging).
 
 ## Notes and limitations
 
 - **No models are bundled.** PMX models are somebody's artwork; most MMD readmes forbid redistribution. Put your own in `root`.
-- **Idle physics is unstable on some models.** With hands folded in front of a skirt, the cloth rigid bodies can feed energy into themselves and explode after a few seconds. Physics therefore runs while a motion plays; the idle toggle is marked experimental, and the panel has a physics reset.
+- **Physics.** Idle uses a built-in spring-bone solver (PMX rigid bodies → hair / skirt / sleeve chains with colliders); it cannot run away the way a rigid-body simulation does. ammo.js + `MMDAnimationHelper` still drive the real rigid bodies while a `.vmd` motion plays, and the panel can switch idle physics to ammo if you want to see it (it is marked as unstable).
 - MMD camera tracks inside `.vmd` files are ignored.
 - No shadow/lightmap rendering, no IK re-solve for arbitrary poses.
 - The tab renders in an `<iframe>`; keyboard input only reaches the stage after you click the canvas.

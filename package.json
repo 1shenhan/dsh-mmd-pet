@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.0.2",
-  "description": "0.0.2 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. Spring-bone hair and skirt, expressions resolved per model, .vmd dances. 表情按面板组合、待机物理换成弹簧骨。",
+  "version": "0.0.3",
+  "description": "0.0.3 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. Spring-bone hair and skirt, expressions resolved per model, .vmd dances. 表情按面板组合、待机物理换成弹簧骨。",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
@@ -31,12 +31,14 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
+    "examples",
     "icon.svg",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
-    "dsh": ">=0.2.2"
+    "dsh": ">=0.2.2-0"
   },
   "dsh": {
     "bundle": {
@@ -53,12 +55,5 @@
   "publishConfig": {
     "access": "public"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/aifli/dsh-mmd-pet.git"
-  },
-  "homepage": "https://github.com/aifli/dsh-mmd-pet#readme",
-  "bugs": {
-    "url": "https://github.com/aifli/dsh-mmd-pet/issues"
-  }
+  "homepage": "https://www.npmjs.com/package/dsh-mmd-pet"
 }

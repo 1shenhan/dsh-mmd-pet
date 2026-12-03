@@ -35,10 +35,17 @@ function progress(text, detail) {
   if (statusDetail) statusDetail.textContent = detail || ''
 }
 
+const CONFIG_HINT = '把 models.json 放进插件配置的 root 目录（默认 $DSH_HOME/storages/mmd-pet-models 或 ~/mmd-models），或在 cordis.patch.yml 里把 root 指到模型目录。'
+
 function fail(message, detail) {
   if (typeof window.__mmdFail === 'function') return window.__mmdFail(message, detail)
   progress(message, detail)
   if (statusEl) statusEl.classList.add('error')
+}
+
+/** Failure that is worth pointing at the model folder configuration. */
+function failWithHint(message, detail) {
+  fail(message, (detail || '') + (detail ? '\n\n' : '') + CONFIG_HINT)
 }
 
 function ready() {
@@ -128,6 +135,8 @@ const state = {
     fore: { x: -0.46, y: -0.1, z: 0.88 },
   },
   t0: performance.now(),
+  paused: false,
+  pauseTimer: 0,
 }
 
 const numParam = (key, fallback) => {
@@ -762,7 +771,7 @@ function start(item) {
     err => {
       const message = err && err.message ? err.message : String(err)
       log('load error: ' + message)
-      fail('模型加载失败', message + '\n' + item.url)
+      failWithHint('模型加载失败', message + '\n' + item.url)
       parent.postMessage({ type: 'mmd-pet:error', message }, '*')
     },
   )
@@ -781,6 +790,17 @@ function rotateBone(bone, x, y, z) {
 }
 
 function tick() {
+  // A hidden tab keeps its iframe mounted, so the host asks us to stop drawing.
+  // Poll slowly instead of an idle 60 Hz render loop.
+  if (state.paused) {
+    if (!state.pauseTimer) {
+      state.pauseTimer = setTimeout(() => {
+        state.pauseTimer = 0
+        requestAnimationFrame(tick)
+      }, 300)
+    }
+    return
+  }
   const now = performance.now()
   const t = (now - state.t0) / 1000
   const dt = Math.min(0.1, (now - (state.last || now)) / 1000)
@@ -1375,6 +1395,18 @@ Object.assign(window.__mmd, {
 window.addEventListener('message', e => {
   const data = e.data
   if (!data || typeof data !== 'object') return
+  if (data.type === 'mmd-pet:pause') {
+    const next = Boolean(data.value)
+    if (next === state.paused) return
+    state.paused = next
+    state.last = 0
+    if (!next) {
+      clearTimeout(state.pauseTimer)
+      state.pauseTimer = 0
+      requestAnimationFrame(tick)
+    }
+    return
+  }
   if (data.type === 'mmd-pet:say') say(String(data.text || ''))
   if (data.type === 'mmd-pet:expression') setExpression(String(data.value || 'neutral'))
   if (data.type === 'mmd-pet:action') playAction(String(data.value || ''))
@@ -1401,6 +1433,6 @@ resolveModel()
   .catch(err => {
     const message = err && err.message ? err.message : String(err)
     log('init error: ' + message)
-    fail('初始化失败', message)
+    failWithHint('初始化失败', message)
   })
 tick()

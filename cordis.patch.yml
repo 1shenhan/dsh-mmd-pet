@@ -2,6 +2,13 @@
     - id: dsh-mmd-pet
       name: 'dsh-mmd-pet'
       config:
-        # Point this at the folder that holds your models.json / motions.json.
-        # See examples/models.json.sample for the expected layout.
-        root: D:/mmd-models
+        # Optional. Folder holding models.json / motions.json (layout: examples/).
+        # Leave `root` out to use the default:
+        #   $DSH_HOME/storages/mmd-pet-models   (when DSH_HOME is set)
+        #   ~/mmd-models                        (otherwise)
+        # Use an absolute path, e.g.
+        #   root: C:/Users/me/mmd-models      (Windows)
+        #   root: /home/me/mmd-models         (macOS / Linux)
+        # root: /absolute/path/to/your/models
+        #
+        # debug: true   # log every stage file request
