@@ -354,15 +354,21 @@ function playMotion(url) {
     state.motionStarted = performance.now()
     state.motionActive = true
     state.usingHelper = false
+    // 舞蹈里的头发/裙摆默认交给弹簧骨：PMX 自带的刚体链在这个模型上被 ammo
+    // 一碰就炸（实测 3~4 秒翻转 3 rad），头发会像被吹散一样乱飘。
+    // 只有用户在 ⚙ 里显式选了 ammo 才走真刚体。
+    const useAmmo = state.physicsMode === 'ammo'
+    state.usingAmmoMotion = useAmmo
 
-    loadAmmo().then(() => {
+    const prepare = useAmmo ? loadAmmo() : Promise.resolve()
+    prepare.then(() => {
       if (!helper) helper = new MMDAnimationHelper({ afterglow: 2.0, sync: false })
       if (state.idlePhysics) {
         helper.remove(state.mesh)
         state.idlePhysics = false
       }
       setIdleBodyFilter(false)
-      helper.add(state.mesh, { animation: clip, physics: true })
+      helper.add(state.mesh, { animation: clip, physics: useAmmo })
       state.usingHelper = true
     }).catch(error => {
       void error
@@ -829,6 +835,11 @@ function tick() {
       motionMixer.update(dt)
       const clip = motionAction.getClip()
       if (motionAction.time >= clip.duration - 1e-3 || !motionAction.isRunning()) stopMotion()
+    }
+    // 没有 ammo 的舞蹈：头发和裙摆继续由弹簧骨驱动，跟着动作甩但不炸。
+    if (state.spring && !(state.usingHelper && state.usingAmmoMotion)) {
+      state.mesh.updateMatrixWorld(true)
+      state.spring.update(dt)
     }
   }
 
@@ -1401,7 +1412,7 @@ Object.assign(window.__mmd, {
     : null),
   motionInfo: () => ({
     active: state.motionActive,
-    physics: state.usingHelper,
+    physics: Boolean(state.usingHelper && state.usingAmmoMotion),
     ammo: ammoReady,
     time: state.motionActive && state.motionStarted
       ? +((performance.now() - state.motionStarted) / 1000).toFixed(2)
