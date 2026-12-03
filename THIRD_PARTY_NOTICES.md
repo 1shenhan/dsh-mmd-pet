@@ -34,6 +34,16 @@ No models or textures are included. MMD models are the work of their authors and
 are usually distributed under terms that forbid redistribution — download or
 build your own and point `models.json` at them.
 
+## Studio (0.1.0) — `pmx/`, `studio/`
+
+- Original MIT code written for this package: the lossless PMX reader/writer,
+  the edit layer, the scene builder and the studio page.
+- At runtime the studio uses the **vendored** three.js `MMDLoader`'s material
+  builder to get identical MMD toon materials; no three.js source was copied
+  into `pmx/`.
+- `tools/test-pmx-core.mjs` uses the vendored three.js `mmd-parser` as an
+  independent parser when cross-checking written files.
+
 ## Design reference (no code taken)
 
 - **[VRMify](https://github.com/JiGuang283/VRMify)** by JiGuang283 — GPL-3.0.

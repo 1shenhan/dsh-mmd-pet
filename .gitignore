@@ -15,3 +15,6 @@ Thumbs.db
 
 # local screenshots and archives
 *.zip
+
+# test scratch dirs
+.tmp-host-test/

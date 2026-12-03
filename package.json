@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.0.5",
-  "description": "0.0.5 — dock an MMD (PMX) character in the DeepSeek Harness right sidebar. Spring-bone hair and skirt (idle and .vmd dances), expressions resolved per model, plus an approval-gated MMD production preset.",
+  "version": "0.1.0",
+  "description": "Dock an MMD (PMX) character in the DeepSeek Harness right sidebar, edit the model in a browser studio (morphs, rigid bodies, VMD, lossless PMX save), plus an approval-gated MMD production preset.",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
@@ -11,6 +11,9 @@
     "deepseek-harness",
     "mmd",
     "pmx",
+    "pmx-editor",
+    "mmd-tools",
+    "morph",
     "vmd",
     "three.js",
     "desktop-pet",
@@ -20,6 +23,8 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./pmx": "./pmx/pmx-core.js",
+    "./studio": "./studio/index.html",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -28,6 +33,8 @@
     "index.js",
     "mode.js",
     "client.js",
+    "pmx",
+    "studio",
     "stage",
     "cordis.patch.yml",
     "locale/*.json",

@@ -26,6 +26,9 @@ window.__ModuleLoader__.load({
       'footer.label': '千咲',
       'dock.label': '千咲',
       'pet.open': '打开 MMD 伙伴',
+      'mode.pet': '伙伴',
+      'studio.label': '制作台',
+      'studio.open': '打开 PMX 制作台：改表情、物理、VMD，保存回 .pmx',
       'stage.error': '模型没有加载出来。检查插件配置里的 root 是否指向放 models.json 的目录。',
       'stage.timeout': '面板一直没有响应。可能是插件宿主半没有加载（重启一次 DSH），或模型文件太大还在读。',
     }
@@ -96,6 +99,8 @@ window.__ModuleLoader__.load({
           const sessionId = props && props.sessionId
           const [failure, setFailure] = React.useState('')
           const [onScreen, setOnScreen] = React.useState(true)
+          const [mode, setMode] = React.useState('stage')
+          const modelRef = React.useRef(DEFAULT_MODEL)
 
           // The tab host can tell us whether this tab is the visible one; when it
           // cannot, we watch the iframe with an IntersectionObserver instead.
@@ -120,11 +125,12 @@ window.__ModuleLoader__.load({
           }
 
           const push = React.useCallback(() => {
+            if (mode !== 'stage') return
             const frame = ref.current
             if (frame && frame.contentWindow) {
               frame.contentWindow.postMessage({ type: 'mmd-pet:mood', value: moodOf(status) }, '*')
             }
-          }, [status])
+          }, [status, mode])
 
           React.useEffect(() => { push() }, [push])
 
@@ -136,9 +142,13 @@ window.__ModuleLoader__.load({
           // An iframe that 404s stays blank and fires no error event, so a broken
           // host half used to look like a white panel. Say something instead.
           React.useEffect(() => {
+            if (mode !== 'stage') {
+              setFailure('')
+              return undefined
+            }
             const timer = setTimeout(() => setFailure(t('stage.timeout')), 25000)
             return () => clearTimeout(timer)
-          }, [])
+          }, [mode])
 
           // The stage reports ready / error back through postMessage. Errors used to
           // be swallowed here, so a broken model folder looked like a blank page.
@@ -152,7 +162,12 @@ window.__ModuleLoader__.load({
                 setFailure(String(data.message || 'error'))
                 fetch(`/mmd-pet/api/ping?stage=error&v=${STAGE_VERSION}`, { cache: 'no-store' }).catch(() => {})
               } else if (data.type === 'mmd-pet:ready') {
+                if (typeof data.id === 'string' && data.id) modelRef.current = data.id
                 setFailure('')
+              } else if (data.type === 'mmd-pet:model') {
+                if (typeof data.id === 'string' && data.id) modelRef.current = data.id
+              } else if (data.type === 'mmd-pet:mode') {
+                setMode(data.value === 'studio' ? 'studio' : 'stage')
               }
             }
             window.addEventListener('message', onMessage)
@@ -174,16 +189,71 @@ window.__ModuleLoader__.load({
           // GPU otherwise, because the iframe stays mounted).
           const paused = tabActive === null ? !onScreen : !tabActive
           React.useEffect(() => {
+            if (mode !== 'stage') return undefined
             const frame = ref.current
             if (!frame || !frame.contentWindow) return
             frame.contentWindow.postMessage({ type: 'mmd-pet:pause', value: paused }, '*')
-          }, [paused])
+            return undefined
+          }, [paused, mode])
+
+          // One sidebar tab, two faces: the companion and the studio.  Switching
+          // remounts the iframe (the stage is a WebGL page; keeping both alive
+          // would double the GPU and model memory for no benefit).
+          const modelId = modelRef.current || DEFAULT_MODEL
+          const frameSrc = mode === 'stage'
+            ? `/mmd-pet/stage/index.html?model=${encodeURIComponent(modelId)}&v=${STAGE_VERSION}`
+            : `/mmd-pet/studio/index.html?embed=1&model=${encodeURIComponent(modelId)}&v=${STAGE_VERSION}`
+
+          const modeButton = (value, icon, label) => h('button', {
+            key: value,
+            type: 'button',
+            onClick: () => setMode(value),
+            title: value === 'stage' ? t('pet.open') : t('studio.open'),
+            style: {
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '2px 9px',
+              fontSize: 11,
+              borderRadius: 6,
+              cursor: 'pointer',
+              color: 'inherit',
+              border: '1px solid ' + (mode === value
+                ? 'var(--dsw-color-accent, #7c9cff)'
+                : 'var(--dsw-color-border, rgba(127,127,127,.28))'),
+              background: mode === value ? 'rgba(124,156,255,.22)' : 'transparent',
+            },
+          }, h('span', { 'aria-hidden': true }, icon), h('span', null, label))
+
+          const header = h('div', {
+            key: 'modebar',
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 8px',
+              flex: '0 0 auto',
+              borderBottom: '1px solid var(--dsw-color-border, rgba(127,127,127,.22))',
+            },
+          },
+          modeButton('stage', '🎎', t('mode.pet')),
+          modeButton('studio', '🛠', t('studio.label')),
+          h('span', { key: 'grow', style: { flex: '1 1 auto' } }),
+          h('a', {
+            key: 'full',
+            href: '/mmd-pet/studio/index.html',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            title: t('studio.open'),
+            style: { fontSize: 11, color: 'inherit', opacity: 0.7, textDecoration: 'none' },
+          }, '整页 ↗'))
 
           const children = [
+            header,
             h('iframe', {
-              key: 'frame',
+              key: mode,
               ref,
-              src: `/mmd-pet/stage/index.html?model=${encodeURIComponent(DEFAULT_MODEL)}&v=${STAGE_VERSION}`,
+              src: frameSrc,
               title: TITLE(),
               allow: 'autoplay',
               onLoad: () => { push() },
@@ -193,8 +263,8 @@ window.__ModuleLoader__.load({
               },
               style: {
                 width: '100%',
-                height: '100%',
-                minHeight: 280,
+                flex: '1 1 auto',
+                minHeight: 200,
                 border: '0',
                 display: 'block',
                 backgroundColor: 'transparent',
@@ -221,7 +291,7 @@ window.__ModuleLoader__.load({
           }
 
           return h('div', {
-            style: { position: 'relative', width: '100%', height: '100%' },
+            style: { position: 'relative', display: 'flex', flexDirection: 'column', width: '100%', height: '100%' },
           }, children)
         }
 
@@ -271,6 +341,24 @@ window.__ModuleLoader__.load({
         }, function FooterEntry() {
           return h(PetButton, { variant: 'footer', onOpen: openPetSafely, label: t('footer.label') })
         })), 'mmd-pet: footer action')
+
+        // The studio is a full editor page: it does not fit a 360px sidebar tab,
+        // so the entry is a plain link to the host route (a real anchor is far
+        // more reliable than window.open inside the desktop shell).
+        ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'mmd-pet-studio',
+          order: 41,
+          label: () => t('studio.label'),
+        }, function StudioEntry() {
+          return h('a', {
+            href: '/mmd-pet/studio/index.html',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            title: t('studio.open'),
+            style: { ...FOOTER_STYLE, textDecoration: 'none' },
+          }, h('span', { 'aria-hidden': true }, '🛠'), h('span', null, t('studio.label')))
+        })), 'mmd-pet: studio footer action')
 
         ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',

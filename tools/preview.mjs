@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 /**
- * Standalone preview server for the stage, without DSH.
+ * Standalone preview server for the stage + studio, without DSH.
  *
- *   node tools/preview.mjs --root "D:/mmd-models" --port 7799
+ *   node tools/preview.mjs --root "/path/to/your/models-root" --port 7799
  *
- * Serves the same routes the host plugin serves, so the stage can be opened at
- * http://127.0.0.1:7799/mmd-pet/stage/index.html?model=<id>
+ * Serves the same routes the host plugin serves:
+ *   /mmd-pet/stage/index.html?model=<id>
+ *   /mmd-pet/studio/index.html?model=<id>
+ *   /mmd-pet/pmx/*            the PMX modules both pages import
+ *   /mmd-pet/models/**, /mmd-pet/motions/**
+ *   /mmd-pet/api/manifest, /mmd-pet/api/pmx/files, /mmd-pet/api/pmx/save, .../register
  *
  * `--root` must contain models.json / motions.json (see examples/).
  */
@@ -13,6 +17,7 @@ import http from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readBody, registerModel, savePmxFile, scanPmxFiles } from '../pmx/pmx-server.js'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -21,12 +26,13 @@ function arg(name, fallback) {
   return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback
 }
 
-const ROOT = path.resolve(arg('root', process.env.MMD_ROOT || '.'))
+const ROOT = path.resolve(arg('root', process.env.MMD_ROOT || process.cwd()))
 const PORT = Number(arg('port', 7799))
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
@@ -59,9 +65,6 @@ async function readJson(file, fallback) {
   }
 }
 
-const models = await readJson(path.join(ROOT, 'models.json'), { models: [] })
-const motions = await readJson(path.join(ROOT, 'motions.json'), { motions: [] })
-
 const toEntry = (list, prefix) => (Array.isArray(list) ? list : [])
   .filter(item => item && item.path)
   .map((item, index) => ({
@@ -71,24 +74,46 @@ const toEntry = (list, prefix) => (Array.isArray(list) ? list : [])
     pose: item.pose,
   }))
 
-const manifest = {
-  models: toEntry(models.models, 'model-'),
-  motions: toEntry(motions.motions, 'motion-'),
+async function manifest() {
+  const models = await readJson(path.join(ROOT, 'models.json'), { models: [] })
+  const motions = await readJson(path.join(ROOT, 'motions.json'), { motions: [] })
+  return {
+    models: toEntry(models.models, 'model-'),
+    motions: toEntry(motions.motions, 'motion-'),
+  }
+}
+
+function sendJson(res, status, value) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+  res.end(JSON.stringify(value))
 }
 
 const server = http.createServer(async (req, res) => {
   try {
-    const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const pathname = decodeURIComponent(url.pathname)
 
-    if (pathname === '/mmd-pet/api/manifest') {
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-      res.end(JSON.stringify(manifest))
-      return
+    if (pathname === '/mmd-pet/api/manifest') return sendJson(res, 200, await manifest())
+    if (pathname === '/mmd-pet/api/pmx/files') return sendJson(res, 200, { files: await scanPmxFiles(ROOT) })
+
+    if (pathname === '/mmd-pet/api/pmx/save') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' })
+      const body = await readBody(req)
+      const result = await savePmxFile(ROOT, url.searchParams.get('path') || '', body)
+      return sendJson(res, 200, { ok: true, ...result })
+    }
+    if (pathname === '/mmd-pet/api/pmx/register') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' })
+      const payload = JSON.parse((await readBody(req, 1 << 20)).toString('utf8') || '{}')
+      const result = await registerModel(ROOT, payload)
+      return sendJson(res, 200, { ok: true, model: { id: result.id, title: result.title, path: result.path }, models: result.models })
     }
 
     let file = null
     if (pathname.startsWith('/mmd-pet/stage/')) file = inside(path.join(REPO, 'stage'), pathname.slice('/mmd-pet/stage'.length))
-    else if (pathname.startsWith('/mmd-pet/models/')) file = inside(path.join(ROOT, 'models'), pathname.slice('/mmd-pet/models'.length))
+    else if (pathname.startsWith('/mmd-pet/studio/')) file = inside(path.join(REPO, 'studio'), pathname.slice('/mmd-pet/studio'.length))
+    else if (pathname.startsWith('/mmd-pet/pmx/')) file = inside(path.join(REPO, 'pmx'), pathname.slice('/mmd-pet/pmx'.length))
+    else if (pathname.startsWith('/mmd-pet/models/')) file = inside(ROOT, pathname.slice('/mmd-pet'.length))
     else if (pathname.startsWith('/mmd-pet/motions/')) file = inside(ROOT, pathname.slice('/mmd-pet'.length))
 
     const info = file ? await stat(file).catch(() => null) : null
@@ -106,13 +131,12 @@ const server = http.createServer(async (req, res) => {
     })
     res.end(body)
   } catch (error) {
-    res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
-    res.end(String(error))
+    sendJson(res, 500, { ok: false, error: error && error.message ? error.message : String(error) })
   }
 })
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`dsh-mmd-pet preview: http://127.0.0.1:${PORT}/mmd-pet/stage/index.html`)
+  console.log(`  studio: http://127.0.0.1:${PORT}/mmd-pet/studio/index.html`)
   console.log(`  root  : ${ROOT}`)
-  console.log(`  models: ${manifest.models.length}   motions: ${manifest.motions.length}`)
 })

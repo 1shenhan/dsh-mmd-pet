@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PMX 制作台 · dsh-mmd-pet</title>
+<link rel="stylesheet" href="./studio.css">
+<script type="importmap">
+{ "imports": { "three": "../stage/lib/three.module.js" } }
+</script>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">🛠</span><span>PMX 制作台</span><span class="ver" id="version">v0.1.0</span></div>
+  <button id="btnModels" type="button" class="narrow-only" title="打开模型库">🗂 模型</button>
+  <div class="title" id="modelTitle">未打开模型</div>
+  <div class="grow"></div>
+  <label class="button" for="fileInput">打开本地 .pmx</label>
+  <input id="fileInput" type="file" accept=".pmx,.pmd" hidden>
+  <button id="btnSaveAs" type="button" disabled>另存为…</button>
+  <button id="btnSave" type="button" class="primary" disabled>保存 <kbd>Ctrl+S</kbd></button>
+  <button id="btnStage" type="button" class="wide-only" disabled>在 MMD 伙伴中查看</button>
+</header>
+
+<main>
+  <aside id="left">
+    <section class="block">
+      <h3>模型库</h3>
+      <div id="modelList" class="list"></div>
+    </section>
+    <section class="block">
+      <h3>磁盘上的 .pmx</h3>
+      <div id="fileList" class="list small"></div>
+    </section>
+    <section class="block stats" id="statsBox"></section>
+  </aside>
+
+  <div id="viewport">
+    <canvas id="c"></canvas>
+    <div id="loading"><div class="ring"></div><div id="loadingText">加载中…</div></div>
+    <div id="badges">
+      <span id="modeBadge" class="badge"></span>
+      <span id="springBadge" class="badge"></span>
+    </div>
+    <div id="viewTools">
+      <button id="btnBones" type="button" title="显示/隐藏骨骼">骨骼</button>
+      <button id="btnWire" type="button" title="线框模式">线框</button>
+    </div>
+    <div id="viewHint">左键旋转 · 右键拖拽平移 · 滚轮缩放 · 双击复位</div>
+    <div id="dropOverlay"><div>松开以打开 .pmx 文件</div></div>
+  </div>
+
+  <aside id="right">
+    <nav id="tabs">
+      <button data-tab="morph" class="active" type="button">表情</button>
+      <button data-tab="physics" type="button">物理</button>
+      <button data-tab="vmd" type="button">VMD</button>
+      <button data-tab="tree" type="button">结构</button>
+      <button data-tab="info" type="button">信息</button>
+    </nav>
+
+    <div id="panels">
+      <section class="panel active" data-panel="morph">
+        <div class="toolbar">
+          <input id="morphSearch" type="search" placeholder="搜索表情名…">
+          <select id="morphPanelFilter" title="按面板筛选">
+            <option value="">全部面板</option>
+            <option value="0">系统</option>
+            <option value="1">眉</option>
+            <option value="2">目</option>
+            <option value="3">口</option>
+            <option value="4">その他</option>
+          </select>
+          <button id="btnNewMorph" type="button" title="新建表情">＋</button>
+          <button id="btnResetMorphs" type="button" title="所有表情权重复位">复位</button>
+        </div>
+        <div class="split">
+          <ul id="morphList" class="list scroll"></ul>
+          <div id="morphDetail" class="detail"></div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="physics">
+        <div class="toolbar">
+          <div class="seg" id="physicsSeg">
+            <button data-seg="rigid" class="active" type="button">刚体</button>
+            <button data-seg="joint" type="button">关节</button>
+            <button data-seg="spring" type="button">弹簧骨</button>
+          </div>
+          <button id="btnSpringToggle" type="button" class="toggle on">摆动预览</button>
+        </div>
+        <div class="split" id="physicsRigid">
+          <ul id="rigidList" class="list scroll"></ul>
+          <div id="rigidDetail" class="detail"></div>
+        </div>
+        <div class="split" id="physicsJoint" hidden>
+          <ul id="jointList" class="list scroll"></ul>
+          <div id="jointDetail" class="detail"></div>
+        </div>
+        <div class="springbox" id="physicsSpring" hidden>
+          <div id="springStats" class="hint"></div>
+          <div class="row">
+            <button id="btnSpringReset" type="button">重置摆动</button>
+            <button id="btnSpringReprobe" type="button">重新识别链</button>
+          </div>
+          <ul id="springChains" class="list scroll"></ul>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="vmd">
+        <div class="toolbar">
+          <select id="motionSelect"><option value="">选择动作…</option></select>
+          <label class="button" for="vmdInput">本地 .vmd</label>
+          <input id="vmdInput" type="file" accept=".vmd" hidden>
+        </div>
+        <div class="vmdbox">
+          <div class="row">
+            <button id="btnPlay" type="button" class="primary" disabled>▶ 播放</button>
+            <button id="btnStop" type="button" disabled>■ 停止</button>
+            <label class="field">速度
+              <select id="speedSelect">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <label class="check"><input id="loopCheck" type="checkbox" checked> 循环</label>
+          </div>
+          <input id="vmdSeek" type="range" min="0" max="1000" value="0" step="1" disabled>
+          <div class="row between">
+            <span id="vmdTime" class="mono">0.00s</span>
+            <span id="vmdName" class="muted" title=""></span>
+          </div>
+          <div class="hint">VMD 只播放骨骼动画（含 IK / 继承），不改模型数据。表情轨在大模型上会被跳过（内存保护）。</div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="info">
+        <div id="infoBox" class="detail"></div>
+      </section>
+
+      <section class="panel" data-panel="tree">
+        <div class="toolbar">
+          <div class="seg" id="treeSeg">
+            <button data-seg="bone" class="active" type="button">骨骼</button>
+            <button data-seg="material" type="button">材质</button>
+          </div>
+          <input id="treeSearch" type="search" placeholder="筛选名称…">
+        </div>
+        <ul id="treeList" class="list scroll"></ul>
+        <div id="treeDetail" class="detail tree-detail"></div>
+      </section>
+    </div>
+  </aside>
+</main>
+
+<footer id="status">
+  <span id="statusPath">未打开文件</span>
+  <span class="grow"></span>
+  <span id="statusMeta"></span>
+  <span id="statusDirty" class="dirty" hidden>未保存</span>
+</footer>
+
+<div id="toast"></div>
+
+<script type="module" src="./studio.js"></script>
+</body>
+</html>

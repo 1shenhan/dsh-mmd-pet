@@ -3,6 +3,9 @@
       name: 'dsh-mmd-pet'
       config:
         # Optional. Folder holding models.json / motions.json (layout: examples/).
+        # The sidebar stage and the PMX studio (/mmd-pet/studio/) both read and
+        # write under this folder; the studio keeps a .pmx.bak next to each file
+        # it saves.
         # Leave `root` out to use the default:
         #   $DSH_HOME/storages/mmd-pet-models   (when DSH_HOME is set)
         #   ~/mmd-models                        (otherwise)

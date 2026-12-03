@@ -17,6 +17,13 @@
   "pet": {
     "open": "Open the MMD companion"
   },
+  "mode": {
+    "pet": "Companion"
+  },
+  "studio": {
+    "label": "Studio",
+    "open": "Open the PMX studio: edit morphs, physics and VMD, save back to .pmx"
+  },
   "stage": {
     "error": "The model did not load. Check that the plugin's root points at the folder holding models.json.",
     "timeout": "The panel never answered. The plugin host half may not have loaded (restart DSH once), or the model is still loading."

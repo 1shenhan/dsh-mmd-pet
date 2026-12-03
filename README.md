@@ -1,17 +1,18 @@
 # dsh-mmd-pet
 
-> **0.0.5 · 舞蹈不再甩头发**
+> **0.1.0 · PMX 制作台**
 >
-> 0.0.2 把表情、物理、骨骼做成通用的；0.0.3 修安装与使用；0.0.4 并入「MMD 制作」
-> 预设（逐次审批门）；0.0.5 把 **VMD 舞蹈的头发/裙摆也交给弹簧骨**——之前走
-> ammo 真刚体，头部一动头发就被激发到炸开。0.0.5 also serves `/mmd-pet/motions/`
-> (every `.vmd` used to 404) and points `repository` at this GitHub repo.
+> 0.0.2 起表情、物理、骨骼做成通用的；0.0.5 把 VMD 舞蹈的头发/裙摆也交给弹簧骨。
+> **0.1.0 加了 PMX 制作台**：在浏览器里直接打开 `.pmx`，看骨骼/材质/表情树，
+> 调表情滑杆、新建/删除表情、改刚体与关节、播放 VMD，保存时**没改过的字段按原
+> 字节写回**（7 个真实模型实测：打开→保存与原文件逐字节一致）。侧栏「千咲」
+> 页签顶部可在「伙伴 / 制作台」之间切换。
 >
 > 安装：`dsh plugin --profile desktop add dsh-mmd-pet`（装完需重启 DSH）。
 >
 > 仓库：<https://github.com/1shenhan/dsh-mmd-pet>
 
-Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as a small companion: she breathes, follows your pointer, reacts when clicked, answers your session state, and can dance to real `.vmd` motions.
+Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as a small companion: she breathes, follows your pointer, reacts when clicked, answers your session state, and can dance to real `.vmd` motions. The same tab now also holds a PMX editor.
 
 > Built for [DeepSeek Harness](https://github.com/anywhere-labs/deepseek-harness-desktop) Desktop 0.2.2+ — a Web client plugin plus a tiny host half that serves local model files.
 
@@ -20,6 +21,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 ## What it does
 
 - **Right-sidebar tab** — one tab type (`mmd-pet`) registered on the shipped right Sidebar; a footer button and a composer-dock pill open it, and it may open once automatically per browser session.
+- **Two faces in one tab (0.1.0)** — a small mode bar at the top switches between **伙伴** (the stage) and **制作台** (the editor); the editor also opens as a full page for a big window.
 - **Real MMD rendering** — three.js `MMDLoader` reads `.pmx` directly: textures, toon materials and outlines all come from the model itself. No format conversion.
 - **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and **spring-bone hair and skirt** that swing when she moves.
 - **Reactions** — click her for a random reaction plus a line; the host page can also make her talk.
@@ -29,6 +31,42 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Physics** — a built-in spring-bone solver turns the PMX rigid bodies into hair / skirt / sleeve chains with colliders: stable at idle, no ammo.js needed. ammo.js + `MMDAnimationHelper` still drive the rigid bodies while a `.vmd` motion plays.
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
+- **PMX studio (0.1.0)** — open `.pmx` from the configured root or from disk, preview mesh/skeleton/materials/morphs, edit morph definitions and weights, add/delete morphs, inspect and edit rigid bodies & joints, play `.vmd`, and save back — losslessly for untouched data. See below.
+
+## PMX 制作台 (studio)
+
+![PMX studio](docs/preview-studio.png)
+
+Open it from the mode bar at the top of the 千咲 tab (**🛠 制作台**), from the footer
+link, or at `/mmd-pet/studio/index.html`. In the sidebar it switches to a narrow layout
+(model list becomes a drawer, viewport on top, the five panels below); the full-page
+version is nicer when you want room. `?embed=1` forces the narrow layout.
+
+What it can do — the basics Blender + mmd_tools gives you for a `.pmx`, minus the modelling:
+
+| Area | What works |
+|---|---|
+| Open / preview | every `.pmx` under `root` (the picker comes from the same scan as the stage), drag-and-drop a local file, `?model=<id>` / `?path=<relative>` deep links. Mesh, materials, skeleton, IK and grants are rendered with the same three.js path and MMD toon materials as the stage, so the preview matches the sidebar. A **结构** tab lists every bone (indented by hierarchy, with flags and IK data) and every material (texture, colour, edge); the viewport can overlay the skeleton and switch to wireframe. |
+| Expressions | weight sliders for every morph (brow/eye/mouth panels are filters), live preview of vertex / group / bone / material morphs, rename, move, add and delete morphs, edit the individual elements (vertex index + offset, bone + rotation, material colours…). Deleting a morph repairs group morphs and display frames that referenced it. |
+| Physics | list and edit rigid bodies (shape, size, mass, damping, restitution, friction, group/mask, mode) and joints (limits, springs). Spring-bone chains are re-derived after each edit, and the viewport can show the swing live. |
+| VMD | play any motion from `motions.json` or a local `.vmd` on the current model, with pause / stop / seek / speed / loop. IK and inherited bone transforms are solved by `MMDAnimationHelper`; morph tracks play on models that use full morph targets. |
+| Save | writes back to `root` (atomic temp+rename, keeps one `.pmx.bak`), or **Save As** to a new path and registers it in `models.json` so the sidebar picker can use it immediately. |
+
+Why the save is safe: `pmx/pmx-core.js` reads **every** field of PMX 2.0/2.1
+(SDEF/QDEF weights, UV and extra-UV morphs, flip/impulse morphs, display frames, bone
+layers, unknown header globals, PMX 2.1 soft-body bytes, trailing data) into typed
+arrays, and writes them back in the same order. The test
+`node tools/test-pmx-core.mjs` parses and re-writes all seven real models in the
+workspace and requires **byte-identical** output, then cross-checks the result with the
+independent three.js `mmd-parser`.
+
+Large models: a 700k-vertex model with 150 vertex morphs would need >1 GB of morph-target
+arrays, so the studio picks a *lite* mode for those (badge: 大模型·单表情预览): one morph
+is previewed at a time by rebuilding positions, VMD still animates bones, and saving is
+unaffected. Everything is still editable.
+
+Keyboard: `Ctrl+S` save, `Esc` stops playback. Mouse: left-drag orbit, right-drag pan,
+wheel zoom, double-click refit.
 
 ## MMD 制作模式 (agent preset)
 
@@ -130,9 +168,29 @@ frame.contentWindow.postMessage({ type: 'mmd-pet:action', value: 'wave' }, '*')
 `expression`: `neutral` / `smile` / `laugh` / `surprise` / `angry` / `sad` / `shy` / `wink` / `star`.
 `action`: `wave` / `nod` / `shake` / `bow` / `spin` / `jump` / `stretch`.
 
-The stage answers with `{type:'mmd-pet:ready'}` or `{type:'mmd-pet:error', message}`; the tab body listens and shows the message instead of leaving a blank frame. The tab body also sends `{type:'mmd-pet:pause', value:boolean}` — while the tab is hidden the stage stops its render loop instead of burning GPU behind the panel.
+The stage answers with `{type:'mmd-pet:ready', id}` or `{type:'mmd-pet:error', message}`; the tab body listens and shows the message instead of leaving a blank frame. The tab body also sends `{type:'mmd-pet:pause', value:boolean}` — while the tab is hidden the stage stops its render loop instead of burning GPU behind the panel. In 0.1.0 the tab body and the embedded studio also exchange `{type:'mmd-pet:model', id}` and `{type:'mmd-pet:mode', value:'stage'|'studio'}` so switching modes keeps the same model.
 
-Inside the stage everything is also reachable through `window.__mmd` (useful for automation and debugging).
+Inside the stage everything is also reachable through `window.__mmd`; inside the studio, `window.__studio` (`state`, `save()`, `setMorph()`, `setView()`, `tick(dt)`).
+
+### Studio routes (0.1.0)
+
+The host half also serves:
+
+| Route | Purpose |
+|---|---|
+| `GET /mmd-pet/studio/` | the editor page (`studio/index.html`, `studio.js`, `studio.css`) |
+| `GET /mmd-pet/pmx/` | the lossless PMX modules the page and the tests share (`pmx-core.js`, `pmx-edit.js`, `pmx-scene.js`, `pmx-server.js`) |
+| `GET /mmd-pet/api/pmx/files` | every `.pmx` under `root` (bounded scan, newest first) |
+| `POST /mmd-pet/api/pmx/save?path=<relative>` | body = raw PMX bytes; atomic write + `.pmx.bak`; refused outside `root` |
+| `POST /mmd-pet/api/pmx/register` | `{id,title,path}` → adds/updates `models.json` |
+
+`tools/preview.mjs` implements the same routes so the studio can be developed and
+tested without restarting DSH:
+
+```sh
+node tools/preview.mjs --root "/path/to/your/models-root" --port 7799
+# http://127.0.0.1:7799/mmd-pet/studio/index.html
+```
 
 ## Notes and limitations
 
@@ -141,6 +199,7 @@ Inside the stage everything is also reachable through `window.__mmd` (useful for
 - MMD camera tracks inside `.vmd` files are ignored.
 - No shadow/lightmap rendering, no IK re-solve for arbitrary poses.
 - The tab renders in an `<iframe>`; keyboard input only reaches the stage after you click the canvas.
+- **Studio scope.** Mesh/vertex editing, bone editing and texture editing are not in this version. Material morph preview covers colour/opacity/shininess (texture tints are saved but not previewed); UV morphs are saved but not previewed; bone morphs preview unless a VMD is playing. PMX 2.1 soft bodies are preserved verbatim and not editable. On very large models (lite mode) VMD morph tracks are skipped; bones still animate.
 
 ## Credits
 
@@ -150,7 +209,9 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Short version: three.js (M
 
 把 MMD（`.pmx`）人物停靠进 DSH 右侧栏当陪伴角色：待机呼吸、跟随鼠标、点击互动、按会话状态做反应、9 种表情、7 个内置动作、真实 `.vmd` 舞蹈、可选刚体物理，还有一套红绿蓝坐标轴用来摆位置和角度。
 
-安装后用 `models.json` 指到你的模型目录（插件不附带任何模型），重启 DSH 生效。参数和常见问题见上面的英文部分，或 `docs/DETAIL.md`。
+0.1.0 起「千咲」页签顶部多了「伙伴 / 制作台」切换：制作台能直接打开 `.pmx`，看模型/骨骼/材质/表情树，改表情名字和元素、新建删除表情、改刚体与关节参数、播放 VMD，保存回 `.pmx`。**没改过的地方按原字节写回**——7 个真实模型实测「打开→保存」与原文件逐字节一致；改过的只有你动过的那几个字段。保存会留一份 `.pmx.bak`，另存为会自动登记到 `models.json`，侧栏立刻能选到。侧栏窄，模型库会自动收成抽屉；想要大窗口就点「整页 ↗」。
+
+安装后用 `models.json` 指到你的模型目录（插件不附带任何模型），重启 DSH 生效。参数和常见问题见上面的英文部分，或 `docs/DETAIL.md`、`docs/PMX-STUDIO.md`。
 
 ## License
 

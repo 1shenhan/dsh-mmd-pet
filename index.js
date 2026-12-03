@@ -3,9 +3,12 @@
  *
  * Registers one prefix route that serves
  *   /mmd-pet/stage/**   the viewer shell (this package's stage folder)
+ *   /mmd-pet/studio/**  the PMX editor page (this package's studio folder)
+ *   /mmd-pet/pmx/**     the lossless PMX modules the editor uses
  *   /mmd-pet/models/**  PMX models and textures from config.root
  *   /mmd-pet/motions/** VMD motion files from config.root
- *   /mmd-pet/api/*      manifest for the stage, plus a diagnostic ping
+ *   /mmd-pet/api/*      manifest, file scan, save (atomic + .bak), models.json
+ *                       registration, plus a diagnostic ping
  * The client tab is only an <iframe> pointing at that shell.
  */
 import { readFile, stat } from 'node:fs/promises'
@@ -13,9 +16,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installMode } from './mode.js'
+import { readBody, registerModel, savePmxFile, scanPmxFiles } from './pmx/pmx-server.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const STAGE_DIR = path.join(HERE, 'stage')
+const STUDIO_DIR = path.join(HERE, 'studio')
+const PMX_DIR = path.join(HERE, 'pmx')
 const ROUTE = '/mmd-pet'
 
 const MIME = {
@@ -147,25 +153,32 @@ function installHost(ctx, config = {}) {
     res.end(body)
   }
 
+  function sendJson(res, status, value) {
+    return send(res, status, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    }, JSON.stringify(value))
+  }
+
   async function serveFile(res, base, relative, cache) {
     const file = inside(base, relative)
     if (!file) return send(res, 403, {}, 'forbidden')
     const info = await stat(file).catch(() => null)
     if (!info || !info.isFile()) return send(res, 404, {}, 'not found')
     const body = await readFile(file)
+    // A model edited in the studio must show up in the stage on the next load,
+    // so PMX/VMD are always revalidated; textures stay cheap to cache.
+    const isModel = /\.(pmx|pmd|vmd)$/i.test(file)
     res.writeHead(200, {
       'content-type': mimeOf(file),
       'content-length': String(body.length),
-      'cache-control': cache ? 'public, max-age=300' : 'no-store',
+      'cache-control': cache ? (isModel ? 'no-cache' : 'public, max-age=300') : 'no-store',
       'x-content-type-options': 'nosniff',
     })
     res.end(body)
   }
 
   async function handler(req, res) {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      return send(res, 405, { allow: 'GET, HEAD' }, 'method not allowed')
-    }
     let pathname
     try {
       pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname)
@@ -173,7 +186,39 @@ function installHost(ctx, config = {}) {
       return send(res, 400, {}, 'bad request')
     }
 
-    if (pathname === ROUTE + '/api/ping') {
+    try {
+      if (pathname === ROUTE + '/api/pmx/save') {
+        if (req.method !== 'POST') return send(res, 405, { allow: 'POST' }, 'method not allowed')
+        const relative = new URL(req.url || '/', 'http://localhost').searchParams.get('path') || ''
+        const body = await readBody(req)
+        const result = await savePmxFile(root, relative, body)
+        ctx.logger?.info?.(`[mmd-pet] saved ${result.path} (${result.size} bytes)${result.backup ? `, backup ${result.backup}` : ''}`)
+        return sendJson(res, 200, { ok: true, ...result })
+      }
+
+      if (pathname === ROUTE + '/api/pmx/register') {
+        if (req.method !== 'POST') return send(res, 405, { allow: 'POST' }, 'method not allowed')
+        if (declared && declared.length) {
+          return sendJson(res, 409, {
+            ok: false,
+            error: '这个插件实例的模型是通过 cordis.patch.yml 的 config.models 声明的，改 models.json 不生效。',
+          })
+        }
+        const payload = JSON.parse((await readBody(req, 1 << 20)).toString('utf8') || '{}')
+        const result = await registerModel(root, payload)
+        ctx.logger?.info?.(`[mmd-pet] registered model ${result.id} → ${result.path}`)
+        return sendJson(res, 200, {
+          ok: true,
+          model: { id: result.id, title: result.title, path: result.path },
+          models: result.models,
+        })
+      }
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return send(res, 405, { allow: 'GET, HEAD' }, 'method not allowed')
+      }
+
+      if (pathname === ROUTE + '/api/ping') {
       const query = new URL(req.url || '/', 'http://localhost').searchParams
       const note = ['stage', 'session', 'error'].map(key => {
         const value = query.get(key)
@@ -184,38 +229,56 @@ function installHost(ctx, config = {}) {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
       }, JSON.stringify({ ok: true }))
-    }
+      }
 
-    if (pathname === ROUTE + '/api/manifest') {
+      if (pathname === ROUTE + '/api/manifest') {
       const models = await listModels()
       const motions = await readMotions(root)
       return send(res, 200, {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
       }, JSON.stringify({ models, motions }))
-    }
-
-    if (pathname.startsWith(ROUTE + '/stage/')) {
-      if (debug) ctx.logger?.info?.(`[mmd-pet] stage ${pathname}`)
-      else if (!loggedStage) {
-        loggedStage = true
-        ctx.logger?.info?.('[mmd-pet] stage serving started (set config.debug to log each file)')
       }
-      return serveFile(res, STAGE_DIR, pathname.slice((ROUTE + '/stage').length), false)
-    }
 
-    if (pathname.startsWith(ROUTE + '/models/')) {
-      return serveFile(res, root, pathname.slice(ROUTE.length), true)
-    }
+      if (pathname === ROUTE + '/api/pmx/files') {
+        return sendJson(res, 200, { files: await scanPmxFiles(root) })
+      }
 
-    // Motions live under the same root (motions.json lists them relative to it);
-    // without this route every ♫ button 404s and the stage reports
-    // "动作加载失败".
-    if (pathname.startsWith(ROUTE + '/motions/')) {
-      return serveFile(res, root, pathname.slice(ROUTE.length), true)
-    }
+      if (pathname.startsWith(ROUTE + '/stage/')) {
+        if (debug) ctx.logger?.info?.(`[mmd-pet] stage ${pathname}`)
+        else if (!loggedStage) {
+          loggedStage = true
+          ctx.logger?.info?.('[mmd-pet] stage serving started (set config.debug to log each file)')
+        }
+        return serveFile(res, STAGE_DIR, pathname.slice((ROUTE + '/stage').length), false)
+      }
 
-    return send(res, 404, {}, 'not found')
+      // The studio page and the modules it imports (pmx/) are part of this
+      // package; models/textures/motions stay under the configured root.
+      if (pathname.startsWith(ROUTE + '/studio/')) {
+        return serveFile(res, STUDIO_DIR, pathname.slice((ROUTE + '/studio').length), false)
+      }
+      if (pathname.startsWith(ROUTE + '/pmx/')) {
+        return serveFile(res, PMX_DIR, pathname.slice((ROUTE + '/pmx').length), false)
+      }
+
+      if (pathname.startsWith(ROUTE + '/models/')) {
+        return serveFile(res, root, pathname.slice(ROUTE.length), true)
+      }
+
+      // Motions live under the same root (motions.json lists them relative to it);
+      // without this route every ♫ button 404s and the stage reports
+      // "动作加载失败".
+      if (pathname.startsWith(ROUTE + '/motions/')) {
+        return serveFile(res, root, pathname.slice(ROUTE.length), true)
+      }
+
+      return send(res, 404, {}, 'not found')
+    } catch (error) {
+      const message = error && error.message ? error.message : String(error)
+      ctx.logger?.warn?.(`[mmd-pet] request failed: ${message}`)
+      return sendJson(res, 500, { ok: false, error: message })
+    }
   }
 
   ctx.effect(() => ctx.webServer.register({
@@ -226,4 +289,5 @@ function installHost(ctx, config = {}) {
 
   const source = declared && declared.length ? 'configured models' : 'models.json'
   ctx.logger?.info?.(`[mmd-pet] root ${root} (${source})`)
+  ctx.logger?.info?.('[mmd-pet] studio at /mmd-pet/studio/index.html')
 }
