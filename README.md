@@ -1,10 +1,11 @@
 # dsh-mmd-pet
 
-> **0.2.0 · 2D 角色模式**
+> **0.2.0 · 2D 角色模式（实验性，默认关闭）**
 >
-> 侧栏模式栏多了「2D」：把 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) 导出的
-> 角色包放进 `<root>/avatars/<id>/`，就能在侧栏里养一个会呼吸、眨眼、看鼠标、
-> 点一下有反应、还会跟着会话状态换表情的 2D 角色。3D MMD 与制作台照旧。
+> 3D MMD 与制作台仍是主线。2D 是实验性副模式：把 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D)
+> 导出的角色包放进 `<root>/avatars/<id>/`，并在 patch 里设 `twoD: true`，
+> 侧栏模式栏才会出现「2D」——会呼吸、眨眼、看鼠标、点一下有反应、跟会话状态换表情。
+> 默认不显示，避免为它增加加载和切换成本。
 >
 > **0.1.1 · 更改了图标分离问题**
 >
@@ -32,7 +33,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 ## What it does
 
 - **Right-sidebar tab** — one tab type (`mmd-pet`) registered on the shipped right Sidebar; a single **Pet** footer button and a composer-dock pill open it, and it may open once automatically per browser session.
-- **Three faces in one tab (0.2.0)** — a small mode bar at the top switches between **伙伴** (the 3D stage), **制作台** (the PMX editor) and **2D** (a RuiC-2D character); the editor also opens as a full page for a big window.
+- **Two faces by default, 2D optional (0.2.0)** — the mode bar switches between **伙伴** (the 3D stage) and **制作台** (the PMX editor); an experimental third face, **2D** (a RuiC-2D character), appears only when the profile opts in with `twoD: true`. The editor also opens as a full page for a big window.
 - **Real MMD rendering** — three.js `MMDLoader` reads `.pmx` directly: textures, toon materials and outlines all come from the model itself. No format conversion.
 - **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and **spring-bone hair and skirt** that swing when she moves.
 - **Reactions** — click her for a random reaction plus a line; the host page can also make her talk.
@@ -43,7 +44,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
 - **PMX studio (0.1.0)** — open `.pmx` from the configured root or from disk, preview mesh/skeleton/materials/morphs, edit morph definitions and weights, add/delete morphs, inspect and edit rigid bodies & joints, play `.vmd`, and save back — losslessly for untouched data. See below.
-- **2D companion (0.2.0)** — a single-image rigged character exported from RuiC-2D: breathing, blinking, gaze that follows the pointer, click reactions and session-mood expressions. See below.
+- **2D companion (0.2.0, experimental)** — a single-image rigged character exported from RuiC-2D: breathing, blinking, gaze that follows the pointer, click reactions and session-mood expressions. Off by default (`twoD: true`). See below.
 
 ## PMX 制作台 (studio)
 
@@ -82,7 +83,8 @@ wheel zoom, double-click refit.
 
 ## 2D companion (0.2.0)
 
-The mode bar has a third face: **🧸 2D**. It plays a character package exported by
+The mode bar has an experimental third face: **🧸 2D** (opt-in: set `twoD: true` in the
+patch row). It plays a character package exported by
 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) — a single-image 2D avatar editor (MIT).
 Put the package under `<root>/avatars/<id>/`:
 
@@ -234,6 +236,9 @@ The host half also serves:
 | `GET /mmd-pet/avatars/` | RuiC-2D character packages under `<root>/avatars/` |
 | `GET /mmd-pet/api/avatars` | available 2D characters (`id`, `title`, `base`, `rig`) |
 
+`GET /mmd-pet/api/manifest` now also returns `features: { twoD: boolean }`; the sidebar
+shows the 2D mode only when the host reports it (profile `twoD: true`).
+
 `tools/preview.mjs` implements the same routes so the studio can be developed and
 tested without restarting DSH:
 
@@ -262,7 +267,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Short version: three.js (M
 
 0.1.0 起「千咲」页签顶部多了「伙伴 / 制作台」切换：制作台能直接打开 `.pmx`，看模型/骨骼/材质/表情树，改表情名字和元素、新建删除表情、改刚体与关节参数、播放 VMD，保存回 `.pmx`。**没改过的地方按原字节写回**——7 个真实模型实测「打开→保存」与原文件逐字节一致；改过的只有你动过的那几个字段。保存会留一份 `.pmx.bak`，另存为会自动登记到 `models.json`，侧栏立刻能选到。侧栏窄，模型库会自动收成抽屉；想要大窗口就点「整页 ↗」。
 
-0.2.0 又加了「2D」：把 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) 导出的角色包解压到 `<root>/avatars/<id>/`（`rig.json` + `built/`），侧栏就能养一个会呼吸、眨眼、看鼠标、点一下有反应、跟着会话状态换表情的 2D 角色；3D 和制作台照旧。插件不附带角色素材，播放也不需要 Python。
+0.2.0 加了一个**实验性**的「2D」：把 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) 导出的角色包解压到 `<root>/avatars/<id>/`（`rig.json` + `built/`），并在插件配置里写 `twoD: true`，模式栏才会出现「2D」——会呼吸、眨眼、看鼠标、点一下有反应、跟着会话状态换表情。默认关闭，主线仍是 3D 和制作台；插件不附带角色素材，播放也不需要 Python。
 
 安装后用 `models.json` 指到你的模型目录（插件不附带任何模型），重启 DSH 生效。参数和常见问题见上面的英文部分，或 `docs/DETAIL.md`、`docs/PMX-STUDIO.md`。
 

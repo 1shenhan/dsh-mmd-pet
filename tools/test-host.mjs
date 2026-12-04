@@ -107,6 +107,7 @@ check('角色 rig.json 可访问', rigFile.status === 200)
 const manifest = await request(server, 'GET', '/mmd-pet/api/manifest')
 const manifestJson = JSON.parse(manifest.body.toString())
 check('manifest 读到 models.json', manifestJson.models.length === 1 && manifestJson.models[0].title === '测试模型')
+check('默认关闭 2D（features.twoD=false）', manifestJson.features && manifestJson.features.twoD === false)
 
 const files = await request(server, 'GET', '/mmd-pet/api/pmx/files')
 const filesJson = JSON.parse(files.body.toString())
@@ -135,6 +136,17 @@ check('models.json 更新了标题', modelsJson.models.some(item => item.path ==
 
 const escape = await request(server, 'POST', '/mmd-pet/api/pmx/save?path=' + encodeURIComponent('../outside.pmx'), edited)
 check('root 之外的路径被拒绝', escape.status === 500 || escape.status === 403)
+
+// The profile can opt into 2D with `twoD: true`.
+const routes2 = []
+const ctx2 = { ...fakeCtx, webServer: { register: route2 => { routes2.push(route2); return () => {} } } }
+ctx2.inject = (names, callback) => callback(ctx2)
+apply(ctx2, { root: WORK, twoD: true })
+const server2 = http.createServer(routes2[0].handler)
+await new Promise(resolve => server2.listen(0, '127.0.0.1', resolve))
+const manifest2 = await request(server2, 'GET', '/mmd-pet/api/manifest')
+check('twoD: true 时 manifest 打开 2D', JSON.parse(manifest2.body.toString()).features.twoD === true)
+await new Promise(resolve => server2.close(resolve))
 
 await new Promise(resolve => server.close(resolve))
 await rm(WORK, { recursive: true, force: true })

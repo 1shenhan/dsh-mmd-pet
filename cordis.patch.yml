@@ -16,6 +16,7 @@
         # root: /absolute/path/to/your/models
         #
         # debug: true   # log every stage file request
+        # twoD: true    # experimental 2D companion (off by default)
 
 - insert:
     - id: preset-mmd

@@ -29,6 +29,7 @@ function arg(name, fallback) {
 const ROOT = path.resolve(arg('root', process.env.MMD_ROOT || process.cwd()))
 const PORT = Number(arg('port', 7799))
 const AVATARS = path.join(ROOT, 'avatars')
+const TWO_D = process.argv.includes('--twoD')
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -81,6 +82,7 @@ async function manifest() {
   return {
     models: toEntry(models.models, 'model-'),
     motions: toEntry(motions.motions, 'motion-'),
+    features: { twoD: TWO_D },
   }
 }
 

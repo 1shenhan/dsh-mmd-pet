@@ -189,8 +189,7 @@ check('默认渲染舞台', frameSrc(runtime.picked).includes('/mmd-pet/stage/in
 const modeButtons = findAll(runtime.picked, node => node.type === 'button')
 const studioButton = modeButtons.find(node => textOf(node).includes('制作台'))
 const petButton = modeButtons.find(node => textOf(node).includes('伙伴'))
-const twoDButton = modeButtons.find(node => textOf(node).includes('2D'))
-check('模式栏有 伙伴 / 制作台 / 2D 按钮', Boolean(studioButton) && Boolean(petButton) && Boolean(twoDButton), modeButtons.map(textOf).join(' | '))
+check('模式栏默认是 伙伴 / 制作台（2D 实验性关闭）', Boolean(studioButton) && Boolean(petButton) && !modeButtons.some(node => textOf(node).includes('2D')), modeButtons.map(textOf).join(' | '))
 
 const fullLink = findAll(runtime.picked, node => node.type === 'a' && node.props.href === '/mmd-pet/studio/index.html')[0]
 check('模式栏有「整页 ↗」链接', Boolean(fullLink))
@@ -199,12 +198,6 @@ studioButton.props.onClick()
 runtime.render()
 check('切到制作台后 iframe 指向 studio（embed=1）',
   frameSrc(runtime.picked).includes('/mmd-pet/studio/index.html?embed=1&model=chisa-swim'),
-  frameSrc(runtime.picked))
-
-twoDButton.props.onClick()
-runtime.render()
-check('切到 2D 后 iframe 指向 2d 驱动页',
-  frameSrc(runtime.picked).includes('/mmd-pet/2d/index.html?embed=1'),
   frameSrc(runtime.picked))
 
 petButton.props.onClick()

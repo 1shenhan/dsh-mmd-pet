@@ -128,6 +128,8 @@ export function apply(ctx, config) {
 function installHost(ctx, config = {}) {
   const root = config.root ? path.resolve(String(config.root)) : defaultRoot()
   const avatarsDir = config.avatars ? path.resolve(String(config.avatars)) : path.join(root, 'avatars')
+  // 2D companion is experimental and off unless the profile opts in.
+  const twoD = config.twoD === true
   const declared = Array.isArray(config.models) ? config.models : null
   const debug = Boolean(config.debug)
   // models.json is re-read when its mtime changes, so editing it does not need a
@@ -268,7 +270,7 @@ function installHost(ctx, config = {}) {
       return send(res, 200, {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
-      }, JSON.stringify({ models, motions }))
+      }, JSON.stringify({ models, motions, features: { twoD } }))
       }
 
       if (pathname === ROUTE + '/api/pmx/files') {

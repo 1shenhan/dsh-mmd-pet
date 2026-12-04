@@ -100,7 +100,25 @@ window.__ModuleLoader__.load({
           const [failure, setFailure] = React.useState('')
           const [onScreen, setOnScreen] = React.useState(true)
           const [mode, setMode] = React.useState('stage')
+          const [features, setFeatures] = React.useState({ twoD: false })
           const modelRef = React.useRef(DEFAULT_MODEL)
+          const featuresRef = React.useRef({ twoD: false })
+
+          // 2D companion is experimental: the host only enables it when the
+          // profile sets `twoD: true`, so the mode bar stays two-faced by default.
+          React.useEffect(() => {
+            let alive = true
+            fetch('/mmd-pet/api/manifest', { cache: 'no-store' })
+              .then(response => (response.ok ? response.json() : null))
+              .then(data => {
+                if (!alive || !data || !data.features) return
+                const next = { twoD: data.features.twoD === true }
+                featuresRef.current = next
+                setFeatures(next)
+              })
+              .catch(() => {})
+            return () => { alive = false }
+          }, [])
 
           // The tab host can tell us whether this tab is the visible one; when it
           // cannot, we watch the iframe with an IntersectionObserver instead.
@@ -167,7 +185,9 @@ window.__ModuleLoader__.load({
               } else if (data.type === 'mmd-pet:model') {
                 if (typeof data.id === 'string' && data.id) modelRef.current = data.id
               } else if (data.type === 'mmd-pet:mode') {
-                setMode(data.value === 'studio' ? 'studio' : data.value === '2d' ? '2d' : 'stage')
+                setMode(data.value === 'studio'
+                  ? 'studio'
+                  : data.value === '2d' && featuresRef.current.twoD ? '2d' : 'stage')
               }
             }
             window.addEventListener('message', onMessage)
@@ -233,6 +253,12 @@ window.__ModuleLoader__.load({
             },
           }, h('span', { 'aria-hidden': true }, icon), h('span', null, label))
 
+          const modeButtons = [
+            modeButton('stage', '🎎', t('mode.pet')),
+            modeButton('studio', '🛠', t('studio.label')),
+          ]
+          if (features.twoD) modeButtons.push(modeButton('2d', '🧸', '2D'))
+
           const header = h('div', {
             key: 'modebar',
             style: {
@@ -244,9 +270,7 @@ window.__ModuleLoader__.load({
               borderBottom: '1px solid var(--dsw-color-border, rgba(127,127,127,.22))',
             },
           },
-          modeButton('stage', '🎎', t('mode.pet')),
-          modeButton('studio', '🛠', t('studio.label')),
-          modeButton('2d', '🧸', '2D'),
+          ...modeButtons,
           h('span', { key: 'grow', style: { flex: '1 1 auto' } }),
           h('a', {
             key: 'full',
