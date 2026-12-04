@@ -150,6 +150,17 @@ function stopLoop() {
 
 function frame(now) {
   if (state.paused || !state.avatar) return
+  try {
+    step(now)
+  } catch (error) {
+    // One bad frame must not kill the loop (that used to freeze the pet after
+    // the very first render, which looks exactly like "it does not move").
+    console.error('[mmd2d] frame failed', error)
+  }
+  state.raf = requestAnimationFrame(frame)
+}
+
+function step(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - state.last) / 1000))
   state.last = now
   state.t += dt
@@ -221,7 +232,6 @@ function frame(now) {
   }
   state.avatar.setParameters(state.current)
   state.avatar.advance(dt, 60)
-  state.raf = requestAnimationFrame(frame)
 }
 
 function setMood(value) {
@@ -254,15 +264,11 @@ window.addEventListener('message', event => {
   if (!data || typeof data !== 'object') return
   if (data.type === 'mmd-pet:mood') setMood(data.value)
   else if (data.type === 'mmd-pet:pause') {
-    if (data.value) stopLoop()
-    else startLoop()
+    // Intentionally ignored: the sidebar's visibility heuristics can be stale
+    // right after a mode switch and used to freeze the 2D pet. A canvas page
+    // costs little, and the browser already throttles rAF in hidden tabs.
   } else if (data.type === 'mmd-pet:say') say(data.text)
   else if (data.type === 'mmd-pet:avatar' && data.id) boot(String(data.id))
-})
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopLoop()
-  else startLoop()
 })
 
 select.addEventListener('change', () => { if (select.value) boot(select.value) })

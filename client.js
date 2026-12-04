@@ -176,6 +176,10 @@ window.__ModuleLoader__.load({
 
           React.useEffect(() => {
             if (tabActive !== null) return undefined
+            // Re-observe when the mode (and therefore the iframe) changes: the
+            // removed iframe used to report "not intersecting" and freeze the
+            // next mode's page with a stale pause message.
+            setOnScreen(true)
             const frame = ref.current
             if (!frame || typeof IntersectionObserver !== 'function') return undefined
             const observer = new IntersectionObserver(entries => {
@@ -183,13 +187,15 @@ window.__ModuleLoader__.load({
             }, { threshold: 0.01 })
             observer.observe(frame)
             return () => observer.disconnect()
-          }, [tabActive])
+          }, [tabActive, mode])
 
           // Hidden tab: tell the stage to stop its render loop (WebGL keeps burning
           // GPU otherwise, because the iframe stays mounted).
           const paused = tabActive === null ? !onScreen : !tabActive
           React.useEffect(() => {
-            if (mode === 'studio') return undefined
+            // Only the 3D stage needs the pause hint; the studio and the 2D
+            // driver manage their own loops.
+            if (mode !== 'stage') return undefined
             const frame = ref.current
             if (!frame || !frame.contentWindow) return
             frame.contentWindow.postMessage({ type: 'mmd-pet:pause', value: paused }, '*')
