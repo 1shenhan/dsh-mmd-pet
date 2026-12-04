@@ -43,6 +43,9 @@
   旋转手骨，让手贴在下巴/脸颊附近而不是穿进脸；头颈改为轻微前倾。
 - 物理烘焙改为**复用 VMDPhysicsBake**（MIT）：离线把 PMX+VMD 烘成逐帧物理骨 VMD；
   `motions.json` 条目支持 `baked: true`，舞台播放时跳过弹簧骨和实时物理。
+- 烘焙前用 `tools/add-hand-colliders.mjs` 给手骨加球形碰撞体，修复裙摆穿过手
+  （千咲 6s 处已从「裙片切过手」变为「手在裙前」）；莉莉的 32 根超长骨名用
+  `pmx-rename-bones.mjs` 改名后完整烘焙。
 
 ## 0.1.1 — 2026-12-04
 
