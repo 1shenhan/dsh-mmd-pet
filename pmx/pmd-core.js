@@ -167,9 +167,11 @@ export function readPmd(buffer) {
     boneFrameGroups.get(frameIndex).push({ target: 0, index: entry.boneIndex })
   }
   for (const frameIndex of [...boneFrameGroups.keys()].sort((a, b) => a - b)) {
+    const nameEntry = raw.boneFrameNames && raw.boneFrameNames[frameIndex - 1]
+    const englishEntry = raw.englishBoneFrameNames && raw.englishBoneFrameNames[frameIndex - 1]
     frames.push({
-      name: String((raw.boneFrameNames && raw.boneFrameNames[frameIndex]) || `骨骼${frameIndex + 1}`).trim(),
-      englishName: String((raw.englishBoneFrameNames && raw.englishBoneFrameNames[frameIndex]) || '').trim(),
+      name: String((nameEntry && nameEntry.name) || `骨骼${frameIndex + 1}`).trim(),
+      englishName: String((englishEntry && englishEntry.name) || '').trim(),
       type: 0,
       elements: boneFrameGroups.get(frameIndex),
     })
