@@ -52,7 +52,8 @@ Node 里没有浏览器纹理加载：`bake-physics.mjs` 已把 `TextureLoader` 
   "id": "pretty-girl-tda-baked",
   "title": "漂亮女孩（TDA·物理烘焙）",
   "path": "motions/pretty-girl-tda.bake.vmd",
-  "baked": true
+  "baked": true,
+  "model": "lily"
 }
 ```
 
@@ -62,6 +63,7 @@ Node 里没有浏览器纹理加载：`bake-physics.mjs` 已把 `TextureLoader` 
 - **跳过** `springSolver.update()`（`state.motionBaked`）
 - 不再走 ammo 实时物理
 - 没有 `baked` 标记的动作保持原逻辑（实时弹簧）
+- `model` 不匹配当前模型的烘焙动作不会出现在 ♫ 列表里（烘焙是按骨骼名做的）
 
 预烘焙是按模型做的：同一份 VMD 在别的模型上骨骼名/比例不同，不能共用。
 文件名带模型名 `<motion>.bake.<modelId>.vmd` 只是为了管理。

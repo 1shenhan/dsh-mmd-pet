@@ -411,8 +411,9 @@ function buildMotionBar(motions) {
   const bar = document.getElementById('motions')
   if (!bar) return
   bar.innerHTML = ''
-  if (!motions || !motions.length) return
-  for (const motion of motions) {
+  const list = (motions || []).filter(motion => !motion.model || motion.model === modelId)
+  if (!list.length) return
+  for (const motion of list) {
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = '♫'
@@ -420,6 +421,18 @@ function buildMotionBar(motions) {
     button.addEventListener('click', () => playMotion(motion))
     bar.append(button)
   }
+}
+
+/** Debug/QA: jump the current VMD to a time (seconds) without restarting it. */
+function seekMotion(seconds) {
+  if (!state.motionActive || !state.usingHelper || !helper) return false
+  const objects = helper.objects && helper.objects.get(state.mesh)
+  const mixer = objects && objects.mixer
+  if (!mixer) return false
+  const time = Math.max(0, Math.min((state.motionDuration || 0) - 1e-3, Number(seconds) || 0))
+  mixer.setTime(time)
+  state.motionStarted = performance.now() - time * 1000
+  return true
 }
 
 function log(text) {
@@ -1665,6 +1678,7 @@ Object.assign(window.__mmd, {
   setPhysicsMode,
   resetView,
   tick,
+  seekMotion,
   actions: ACTIONS,
   gizmo,
   camera,

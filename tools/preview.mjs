@@ -75,6 +75,7 @@ const toEntry = (list, prefix) => (Array.isArray(list) ? list : [])
     url: '/mmd-pet/' + encodePath(String(item.path).replace(/\\/g, '/')),
     pose: item.pose,
     baked: item.baked === true,
+    model: item.model ? String(item.model) : '',
   }))
 
 async function manifest() {

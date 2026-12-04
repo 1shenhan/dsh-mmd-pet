@@ -188,7 +188,8 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
 
 - `baked: true` marks a motion whose physics was baked offline into the VMD (see
   [docs/PHYSICS-BAKE.md](docs/PHYSICS-BAKE.md)); the stage then skips the spring solver and
-  real-time physics for that clip. Bakes are per model, so give the baked entry its own title/path.
+  real-time physics for that clip. Bakes are per model: add `"model": "<id>"` and the ♫ list only
+  shows it on that model.
 
 Or set `config.models` directly in the patch if you prefer keeping everything in one place.
 
