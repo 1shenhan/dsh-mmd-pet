@@ -95,6 +95,13 @@
   #panel .hint { margin-top: 8px; color: #9aa0ad; font-size: 11px; line-height: 1.5; }
   #panel .legend { margin-top: 6px; display: flex; gap: 10px; font-size: 11px; }
   #panel .legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 3px; }
+  #panel .bgopts { margin-top: 8px; display: grid; gap: 3px; }
+  #panel .bgopts[hidden] { display: none; }
+  #panel .bgopts label.field {
+    display: grid; grid-template-columns: auto minmax(0, 1fr);
+    align-items: center; gap: 8px; font-size: 11px; white-space: nowrap;
+  }
+  #panel .bgopts input[type=range] { width: 100%; min-width: 0; }
   #panel .acts { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
   #panel .acts button { flex: 0 0 auto; width: 30px; height: 26px; font-size: 13px; }
   #status {
@@ -147,6 +154,12 @@
   <div class="row"><button id="btnBg" type="button">上传背景</button><button id="btnBgClear" type="button">清除背景</button></div>
   <input id="bgInput" type="file" accept="image/*" hidden>
   <div class="hint">背景按侧栏比例裁剪（cover），保留原图分辨率，不压缩、不拉伸。</div>
+  <div class="bgopts" id="bgOptions" hidden>
+    <label class="field">模糊 <input id="bgBlur" type="range" min="0" max="24" step="1" value="0"></label>
+    <label class="field">透明度 <input id="bgOpacity" type="range" min="20" max="100" step="1" value="100"></label>
+    <label class="field">亮度 <input id="bgBright" type="range" min="30" max="120" step="1" value="100"></label>
+    <div class="row"><button id="btnBgReset" type="button">重置滤镜</button></div>
+  </div>
   <div class="acts" id="motions"></div>
   <div class="acts" id="actions"></div>
   <div class="hint">拖白色中心点移动模型；拖红/绿轴绕 Z 轴旋转；拖蓝环绕 X 轴旋转。</div>

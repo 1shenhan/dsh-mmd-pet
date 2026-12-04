@@ -1401,10 +1401,49 @@ const bgImage = document.getElementById('bgImage')
 const bgInput = document.getElementById('bgInput')
 const btnBg = document.getElementById('btnBg')
 const btnBgClear = document.getElementById('btnBgClear')
+const bgOptions = document.getElementById('bgOptions')
+const bgBlur = document.getElementById('bgBlur')
+const bgOpacity = document.getElementById('bgOpacity')
+const bgBright = document.getElementById('bgBright')
+const btnBgReset = document.getElementById('btnBgReset')
 const BG_DB = 'mmd-pet-bg'
 const BG_STORE = 'background'
 const BG_KEY = 'stage'
+const BG_FILTER_KEY = 'mmd-pet.bgFilters'
+const BG_FILTER_DEFAULT = { blur: 0, opacity: 100, brightness: 100 }
 let bgObjectUrl = ''
+let bgFilters = { ...BG_FILTER_DEFAULT }
+
+try {
+  const saved = JSON.parse(localStorage.getItem(BG_FILTER_KEY) || '{}')
+  if (Number.isFinite(saved.blur)) bgFilters.blur = Math.max(0, Math.min(24, saved.blur))
+  if (Number.isFinite(saved.opacity)) bgFilters.opacity = Math.max(20, Math.min(100, saved.opacity))
+  if (Number.isFinite(saved.brightness)) bgFilters.brightness = Math.max(30, Math.min(120, saved.brightness))
+} catch {
+  /* ignore */
+}
+
+function applyBgFilters() {
+  if (!bgImage) return
+  const { blur, opacity, brightness } = bgFilters
+  bgImage.style.filter = 'blur(' + blur + 'px) brightness(' + brightness + '%)'
+  bgImage.style.opacity = String(opacity / 100)
+  // Blur samples outside the image; a slight overscan hides the transparent edge.
+  bgImage.style.transform = blur > 0 ? 'scale(' + (1 + blur / 140).toFixed(3) + ')' : ''
+  bgImage.style.transformOrigin = 'center'
+  if (bgBlur) bgBlur.value = String(blur)
+  if (bgOpacity) bgOpacity.value = String(opacity)
+  if (bgBright) bgBright.value = String(brightness)
+  try {
+    localStorage.setItem(BG_FILTER_KEY, JSON.stringify(bgFilters))
+  } catch {
+    /* ignore */
+  }
+}
+
+function syncBgOptions() {
+  if (bgOptions) bgOptions.hidden = !(bgLayer && bgLayer.classList.contains('on'))
+}
 
 function openBgDb() {
   return new Promise((resolve, reject) => {
@@ -1472,11 +1511,14 @@ function applyBg(blob) {
   if (!blob) {
     bgImage?.removeAttribute('src')
     bgLayer?.classList.remove('on')
+    syncBgOptions()
     return
   }
   bgObjectUrl = URL.createObjectURL(blob)
   if (bgImage) bgImage.src = bgObjectUrl
   bgLayer?.classList.add('on')
+  applyBgFilters()
+  syncBgOptions()
 }
 
 btnBg?.addEventListener('click', () => bgInput?.click())
@@ -1498,6 +1540,23 @@ btnBgClear?.addEventListener('click', async () => {
   say('背景已清除', 1600)
 })
 
+for (const [input, key, min, max] of [
+  [bgBlur, 'blur', 0, 24],
+  [bgOpacity, 'opacity', 20, 100],
+  [bgBright, 'brightness', 30, 120],
+]) {
+  input?.addEventListener('input', () => {
+    bgFilters[key] = Math.max(min, Math.min(max, Number(input.value) || 0))
+    applyBgFilters()
+  })
+}
+btnBgReset?.addEventListener('click', () => {
+  bgFilters = { ...BG_FILTER_DEFAULT }
+  applyBgFilters()
+})
+
+applyBgFilters()
+syncBgOptions()
 readBg().then(blob => { if (blob && blob.size) applyBg(blob) })
 
 const optPhysics = document.getElementById('optPhysics')
