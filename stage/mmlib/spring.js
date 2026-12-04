@@ -205,7 +205,9 @@ export function buildSpringRig(mmd, opts = {}) {
         stiffness: tuning.stiffness,
         drag: tuning.drag,
         gravity: tuning.gravity,
-        hitRadius: Math.max(0.02, Math.min(0.05 * perMeter, len * 0.35)),
+        // A small skin margin keeps strands/skirt panels from grazing the
+        // collider surface when the body moves between frames.
+        hitRadius: Math.max(0.02, Math.min(0.05 * perMeter, len * 0.35)) + 0.006 * perMeter,
         colliders: [],
       }
     })
@@ -408,8 +410,16 @@ export function createSpringSolver(THREE, rig, bones) {
     },
 
     update(dt) {
-      const step = Math.min(Math.max(dt, 0), 1 / 30)
-      if (step <= 0) return
+      const total = Math.min(Math.max(dt, 0), 1 / 30)
+      if (total <= 0) return
+      // Two substeps at 30 Hz: collision push-out and the leash cap are applied
+      // twice per output frame, which stops fast skirt/hair motion from
+      // tunnelling through a collider between frames.
+      const steps = total > 1 / 45 ? 2 : 1
+      for (let i = 0; i < steps; i += 1) this._step(total / steps)
+    },
+
+    _step(step) {
       this.clock += step
       this.debug.length = 0
       for (const col of colliders) this._place(col)
