@@ -164,8 +164,8 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
       "pose": {
         "faceYaw": 0, "lookX": 0, "lookY": 0.95, "zoom": 1.9,
         "expression": "smile",
-        "armL": { "x": 0.1, "y": -0.95, "z": 0.05 },
-        "foreL": { "x": -0.45, "y": 0.88, "z": 0.4 },
+        "armL": { "x": -0.2, "y": -0.5, "z": 0.05 },
+        "foreL": { "x": -0.2, "y": 0.6, "z": 0.7 },
         "wristL": { "x": 0.3, "y": -1.1, "z": -0.5 }
       }
     }
