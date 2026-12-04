@@ -42,6 +42,14 @@ tools/
 `models.json` 给舞台用；物理只统计刚体/关节，不演算。PMD 的 morph 类型 1–4 是顶点
 形变按面板（眉/目/口/その他）分组，5–7 是骨骼/UV/材质形变。
 
+## VPD（静态姿势）
+
+VMD 页的「本地 .vpd」读取 MMD 姿势文件（Shift-JIS 为主，坏字符时回退 UTF-8）。套用时：
+先把所有骨骼复位到加载时的 rest（位置+旋转），再按文件逐骨设置 `position = rest + 位移`、
+`quaternion = 文件四元数`，最后用与 VMD 相同的 `CCDIKSolver` 解一次足部 IK。VPD 里的骨骼名
+在当前模型不存在时跳过，toast 会报告应用了几根、缺了几根。VMD 正在播放时会先停止，避免
+两边抢骨骼。
+
 ## 2. 为什么自己写解析器
 
 three.js 自带的 `mmd-parser` 是给渲染用的：它把 SDEF 改成 BDEF2、丢掉 UV/附加 UV

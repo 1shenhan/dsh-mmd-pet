@@ -25,6 +25,8 @@ import { buildSceneKit } from '../pmx/pmx-scene.js'
 import { isPmd, readPmd } from '../pmx/pmd-core.js'
 import { MMDLoader } from '../stage/lib/loaders/MMDLoader.js'
 import { MMDAnimationHelper } from '../stage/lib/animation/MMDAnimationHelper.js'
+import { CCDIKSolver } from '../stage/lib/animation/CCDIKSolver.js'
+import { Parser as MMDParser } from '../stage/lib/libs/mmdparser.module.js'
 
 const $ = selector => document.querySelector(selector)
 const $$ = selector => Array.from(document.querySelectorAll(selector))
@@ -75,6 +77,7 @@ const dom = {
   toast: $('#toast'),
   fileInput: $('#fileInput'),
   vmdInput: $('#vmdInput'),
+  vpdInput: $('#vpdInput'),
   modelsButton: $('#btnModels'),
   leftPanel: $('#left'),
   viewport: $('#viewport'),
@@ -258,6 +261,7 @@ grid.material.opacity = 0.55
 scene.add(grid)
 
 let skeletonHelper = null
+let poseIkSolver = null
 let wireframe = false
 const orbit = {
   target: new THREE.Vector3(0, 10, 0),
@@ -535,6 +539,7 @@ async function loadModel(arrayBuffer, options) {
 
   state.model = model
   state.kit = kit
+  captureRestPose(kit)
   state.path = options.relative || null
   state.modelId = options.modelId || null
   state.baseUrl = options.baseUrl || ''
@@ -564,6 +569,87 @@ async function loadModel(arrayBuffer, options) {
   notifyParent('mmd-pet:model', { id: state.modelId || '' })
   toast(`已打开：${state.title}（${bytes(model.stats.byteLength)}，${model.stats.vertexCount.toLocaleString()} 顶点）`)
   console.log('[studio] model loaded', model.stats)
+}
+
+/* ------------------------------------------------------------------------- *
+ * VPD poses (static, applied to the current model)
+ * ------------------------------------------------------------------------- */
+
+function captureRestPose(kit) {
+  const bones = kit.mesh.skeleton.bones
+  for (const bone of bones) {
+    bone.userData.restPosition = bone.position.clone()
+    bone.userData.restQuaternion = bone.quaternion.clone()
+  }
+  const iks = kit.geometry.userData.MMD && kit.geometry.userData.MMD.iks
+  poseIkSolver = iks && iks.length ? new CCDIKSolver(kit.mesh, iks) : null
+}
+
+/**
+ * Apply a VPD pose to the current model: reset every bone to its rest pose,
+ * then set the bones the file names (translation is an offset from rest).
+ * IK bones are solved once with the same CCDIKSolver the VMD helper uses.
+ */
+function applyVpdText(text, name = 'VPD') {
+  if (!state.kit || !state.model) return false
+  let data
+  try {
+    data = new MMDParser().parseVpd(text, true)
+  } catch (error) {
+    toast(`VPD 解析失败：${error.message}`, true)
+    return false
+  }
+  if (state.vmd) stopVmd(false)
+  const bones = state.kit.mesh.skeleton.bones
+  for (const bone of bones) {
+    if (bone.userData.restPosition) bone.position.copy(bone.userData.restPosition)
+    if (bone.userData.restQuaternion) bone.quaternion.copy(bone.userData.restQuaternion)
+    else bone.quaternion.identity()
+  }
+  const byName = new Map(bones.map(bone => [bone.name, bone]))
+  let applied = 0
+  let missing = 0
+  for (const pose of data.bones || []) {
+    const bone = byName.get(pose.name)
+    if (!bone || !bone.userData.restPosition) {
+      missing += 1
+      continue
+    }
+    const translation = pose.translation || [0, 0, 0]
+    bone.position.set(
+      bone.userData.restPosition.x + translation[0],
+      bone.userData.restPosition.y + translation[1],
+      bone.userData.restPosition.z + translation[2],
+    )
+    const quaternion = pose.quaternion || [0, 0, 0, 1]
+    bone.quaternion.set(quaternion[0], quaternion[1], quaternion[2], quaternion[3])
+    applied += 1
+  }
+  state.kit.mesh.updateMatrixWorld(true)
+  poseIkSolver?.update()
+  state.kit.mesh.updateMatrixWorld(true)
+  const suffix = missing ? ` · 模型没有 ${missing} 根` : ''
+  toast(`已应用姿势：${name}（${applied} 根骨骼${suffix}）`)
+  return true
+}
+
+async function loadVpdFile(file) {
+  if (!/\.vpd$/i.test(file.name)) {
+    toast('请选择 .vpd 文件', true)
+    return
+  }
+  setBusy('应用 VPD 姿势…')
+  try {
+    const buffer = await file.arrayBuffer()
+    // MMD VPDs are normally Shift-JIS; fall back to UTF-8 when it decodes badly.
+    let text = new TextDecoder('shift-jis').decode(buffer)
+    if (text.includes('\uFFFD')) text = new TextDecoder('utf-8').decode(buffer)
+    applyVpdText(text, file.name)
+  } catch (error) {
+    toast(`读取 VPD 失败：${error.message}`, true)
+  } finally {
+    setBusy(null)
+  }
 }
 
 /* ------------------------------------------------------------------------- *
@@ -1905,6 +1991,11 @@ function wireEvents() {
     }
     event.target.value = ''
   })
+  dom.vpdInput.addEventListener('change', event => {
+    const file = event.target.files?.[0]
+    if (file) loadVpdFile(file)
+    event.target.value = ''
+  })
   dom.play.addEventListener('click', () => togglePlay())
   dom.stop.addEventListener('click', () => stopVmd(true))
   dom.speed.addEventListener('change', () => {
@@ -2004,6 +2095,7 @@ async function boot() {
       applyOrbit()
     },
     morphNames: () => (state.model ? state.model.morphs.map(morph => morph.name) : []),
+    applyVpdText,
   }
   await loadManifest()
   await loadFiles()

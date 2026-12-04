@@ -112,6 +112,8 @@
           <select id="motionSelect"><option value="">选择动作…</option></select>
           <label class="button" for="vmdInput">本地 .vmd</label>
           <input id="vmdInput" type="file" accept=".vmd" hidden>
+          <label class="button" for="vpdInput">本地 .vpd</label>
+          <input id="vpdInput" type="file" accept=".vpd" hidden>
         </div>
         <div class="vmdbox">
           <div class="row">
@@ -132,7 +134,7 @@
             <span id="vmdTime" class="mono">0.00s</span>
             <span id="vmdName" class="muted" title=""></span>
           </div>
-          <div class="hint">VMD 只播放骨骼动画（含 IK / 继承），不改模型数据。表情轨在大模型上会被跳过（内存保护）。</div>
+          <div class="hint">VMD 只播放骨骼动画（含 IK / 继承），不改模型数据。表情轨在大模型上会被跳过（内存保护）。VPD 是静态姿势：套用后替换当前姿势，按 VMD 的 IK 规则解算一次。</div>
         </div>
       </section>
 
