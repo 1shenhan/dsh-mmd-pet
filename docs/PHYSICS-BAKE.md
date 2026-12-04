@@ -34,11 +34,14 @@ node src/tool/bake-physics.mjs `
   "useLoader": false,
   "helperDriver": false,
   "fixedFPS": 60,
-  "physicsParams": { "frameRate": 30, "warmupFrames": 60, "solverIterations": 10 }
+  "physicsParams": { "frameRate": 30, "warmupFrames": 60, "solverIterations": 10, "skipHeadFrames": 0 }
 }
 ```
 
 并放到 `src/tool/` 下，用 `--config <name>.json` 运行（配置路径相对 `src/tool/`）。
+
+`skipHeadFrames` 默认 `auto` 会把开头检测到的大摆动整段丢掉（莉莉/千咲实测丢了
+前 169 帧 ≈ 5.6 秒，物理骨前段没有轨道）。给这两个模型烘焙时要显式设 `0`。
 
 Node 里没有浏览器纹理加载：`bake-physics.mjs` 已把 `TextureLoader` / `TGALoader`
 的 `load` 换成 1×1 占位（物理只需要骨骼/刚体）。如果升级工具，可能需要重新打这个补丁。
@@ -67,6 +70,10 @@ Node 里没有浏览器纹理加载：`bake-physics.mjs` 已把 `TextureLoader` 
 
 预烘焙是按模型做的：同一份 VMD 在别的模型上骨骼名/比例不同，不能共用。
 文件名带模型名 `<motion>.bake.<modelId>.vmd` 只是为了管理。
+
+VMD 的骨骼名字段只有 15 字节；超过的骨头会被工具跳过（莉莉有 32 根
+`Bone_Piao…` 16 字节骨没进烘焙）。这些通常是飘带/挂饰，暂时保持静止；
+要完整烘焙需要先用工具自带的 `pmx-rename-bones.mjs` 缩短骨名。
 
 ## 5. 体积/耗时（莉莉 + 漂亮女孩 TDA）
 
