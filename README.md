@@ -36,7 +36,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Two faces by default, 2D optional (0.2.0)** — the mode bar switches between **伙伴** (the 3D stage) and **制作台** (the PMX editor); an experimental third face, **2D** (a RuiC-2D character), appears only when the profile opts in with `twoD: true`. The editor also opens as a full page for a big window.
 - **Real MMD rendering** — three.js `MMDLoader` reads `.pmx` directly: textures, toon materials and outlines all come from the model itself. No format conversion.
 - **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and **spring-bone hair and skirt** that swing when she moves.
-- **Leaning default pose (0.2.0)** — on load she turns three-quarters, rests her cheek on one hand with the elbow cropped by the bottom of the panel, and smiles. Every part is tunable per model in `models.json`: `pose.armL/foreL/armR/foreR`, `pose.head/neck/upper`, `pose.faceYaw/lookX/lookY/zoom`, `pose.expression`.
+- **Leaning default pose (0.2.0)** — on load she faces the viewer, rests a hand under her cheek with the elbow cropped by the bottom of the panel, and smiles. Every part is tunable per model in `models.json`: `pose.armL/foreL/armR/foreR`, `pose.wristL/wristR`, `pose.head/neck/upper`, `pose.faceYaw/lookX/lookY/zoom`, `pose.expression`.
 - **Reactions** — click her for a random reaction plus a line; the host page can also make her talk.
 - **Session awareness** — reads the current session's UI status: thinking / waiting / finished / failed each get their own pose and speech bubble.
 - **Expressions that fit any model** — the 9 buttons (calm, smile, laugh, surprised, angry, sad, shy, wink, star eyes) are *resolved* against the morphs the loaded PMX actually has: brow + eyes + mouth are combined per emotion, left/right morph pairs are handled, and an emotion with no matching morph is hidden instead of doing nothing.
@@ -162,10 +162,11 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
       "title": "千咲·泳装",
       "path": "models/chisa-swim/千咲.pmx",
       "pose": {
-        "faceYaw": 0.42, "lookX": -0.45, "lookY": 0.95, "zoom": 1.9,
+        "faceYaw": 0, "lookX": 0, "lookY": 0.95, "zoom": 1.9,
         "expression": "smile",
         "armL": { "x": 0.1, "y": -0.95, "z": 0.05 },
-        "foreL": { "x": -0.35, "y": 0.8, "z": 0.55 }
+        "foreL": { "x": -0.45, "y": 0.88, "z": 0.4 },
+        "wristL": { "x": 0.3, "y": -1.1, "z": -0.5 }
       }
     }
   ]
@@ -173,7 +174,7 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
 ```
 
 - `path` is relative to `root`; keep the model's own folder layout (PMX stores texture paths relative to the `.pmx`).
-- `pose` is optional and overrides the defaults per model. Direction keys are `{x,y,z}` in model space; the arm ones can be symmetric (`arm` / `fore`) or per side (`armL` / `foreL` / `armR` / `foreR`, which win). `head` / `neck` / `upper` add `{x,y,z}` rotations, `faceYaw` turns the whole model, `lookX` / `lookY` / `zoom` set the default framing, and `expression` picks the initial face (`smile` by default). Older keys (`drop`, `swing`, `spread`) still work.
+- `pose` is optional and overrides the defaults per model. Direction keys are `{x,y,z}` in model space; the arm ones can be symmetric (`arm` / `fore`) or per side (`armL` / `foreL` / `armR` / `foreR`, which win). `wristL` / `wristR` rotate the hand bones so the palm fits the face instead of clipping into it. `head` / `neck` / `upper` add `{x,y,z}` rotations, `faceYaw` turns the whole model, `lookX` / `lookY` / `zoom` set the default framing, and `expression` picks the initial face (`smile` by default). Older keys (`drop`, `swing`, `spread`) still work.
 
 `motions.json` — optional `.vmd` dances:
 

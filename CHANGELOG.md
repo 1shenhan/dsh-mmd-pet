@@ -39,6 +39,8 @@
 - 默认初始姿势与取景改为**侧身、屈肘托腮、撑在侧栏底部**，初始表情默认「微笑」。
   新增可覆盖的 `pose.armL/foreL/armR/foreR`、`pose.head/neck/upper`、
   `pose.faceYaw/lookX/lookY/zoom`、`pose.expression`，按模型在 `models.json` 里调。
+- 默认姿势改为**正脸向外**（`faceYaw: 0`），并新增 `pose.wristL` / `pose.wristR`
+  旋转手骨，让手贴在下巴/脸颊附近而不是穿进脸；头颈改为轻微前倾。
 
 ## 0.1.1 — 2026-12-04
 

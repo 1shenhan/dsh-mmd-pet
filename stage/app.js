@@ -137,15 +137,17 @@ const state = {
     fore: { x: 0.70, y: -0.71, z: 0.05 },
     // 单侧覆盖：默认是「侧身、左肘撑在底边、手托脸」的姿势
     armL: { x: 0.10, y: -0.95, z: 0.05 },
-    foreL: { x: -0.35, y: 0.80, z: 0.55 },
+    foreL: { x: -0.45, y: 0.88, z: 0.40 },
     armR: { x: -0.25, y: -0.95, z: 0.05 },
     foreR: { x: -0.20, y: -0.97, z: 0.05 },
     upper: { x: 0.04, y: 0.02, z: 0.10 },
-    neck: { x: 0.02, y: -0.06, z: 0.18 },
-    head: { x: 0.02, y: -0.22, z: 0.38 },
-    faceYaw: 0.42,
+    neck: { x: 0.02, y: -0.03, z: 0.12 },
+    head: { x: 0.02, y: -0.12, z: 0.25 },
+    wristL: { x: 0.3, y: -1.1, z: -0.5 },
+    wristR: { x: 0, y: 0, z: 0 },
+    faceYaw: 0,
     lookY: 0.95,
-    lookX: -0.45,
+    lookX: 0,
     zoom: 1.90,
     expression: 'smile',
     // 0 = 腿不动。给大数值时大腿会外张，但不少 PMX 的腿部是 IK/变形骨驱动，
@@ -703,7 +705,7 @@ function start(item) {
       const dir = item.pose[key]
       if (dir && typeof dir === 'object') Object.assign(state.pose[key], dir)
     }
-    for (const key of ['armL', 'foreL', 'armR', 'foreR', 'upper', 'neck', 'head']) {
+    for (const key of ['armL', 'foreL', 'armR', 'foreR', 'upper', 'neck', 'head', 'wristL', 'wristR']) {
       const value = item.pose[key]
       if (value && typeof value === 'object') state.pose[key] = { ...(state.pose[key] || {}), ...value }
     }
@@ -836,6 +838,7 @@ function start(item) {
       const wristL = byRole('leftHand') || pick(state.bones, 'wristL')
       const wristR = byRole('rightHand') || pick(state.bones, 'wristR')
       state.armBones = { L: armL, R: armR, FL: elbowBoneL, FR: elbowBoneR }
+      state.handBones = { L: wristL, R: wristR }
       state.armRest = {
         L: restAim(armL, elbowBoneL),
         R: restAim(armR, elbowBoneR),
@@ -1035,6 +1038,12 @@ function tick() {
       const armSwing = state.pose.swing
       rotateBone(armL, Math.sin(t * 1.3) * 0.02, -armSwing, -armDrop + Math.sin(t * 1.1) * 0.015)
       rotateBone(armR, Math.sin(t * 1.3 + 1) * 0.02, armSwing, armDrop - Math.sin(t * 1.1) * 0.015)
+    }
+    if (state.handBones) {
+      const wristL = state.pose.wristL || { x: 0, y: 0, z: 0 }
+      const wristR = state.pose.wristR || { x: 0, y: 0, z: 0 }
+      rotateBone(state.handBones.L, wristL.x, wristL.y, wristL.z)
+      rotateBone(state.handBones.R, wristR.x, wristR.y, wristR.z)
     }
     if (state.legBones && state.pose.spread) {
       const spread = state.pose.spread + Math.sin(t * 0.6) * 0.006
