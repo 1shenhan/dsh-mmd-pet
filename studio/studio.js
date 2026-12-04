@@ -1335,6 +1335,51 @@ function togglePlay(force) {
  * info & save
  * ------------------------------------------------------------------------- */
 
+function modelBounds(model) {
+  const position = model.vertices.position
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < position.length; i += 3) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      const value = position[i + axis]
+      if (value < min[axis]) min[axis] = value
+      if (value > max[axis]) max[axis] = value
+    }
+  }
+  return {
+    min,
+    max,
+    size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]],
+  }
+}
+
+/** Vormio-style "顶点数 = 不同位置有几个": duplicate positions collapse. */
+function uniquePositionCount(model) {
+  const count = model.vertices.count
+  if (count > 400000) return null
+  const position = model.vertices.position
+  const seen = new Set()
+  for (let i = 0; i < position.length; i += 3) {
+    seen.add(`${position[i]},${position[i + 1]},${position[i + 2]}`)
+  }
+  return seen.size
+}
+
+function textureUsage(model, index) {
+  const uses = []
+  for (const material of model.materials) {
+    const name = material.name || '材质'
+    if (material.textureIndex === index) uses.push(`${name} · 贴图`)
+    if (material.sphereIndex === index && material.sphereMode !== 0) uses.push(`${name} · 球面`)
+    if (material.toonFlag === 0 && material.toonIndex === index) uses.push(`${name} · Toon`)
+  }
+  return uses
+}
+
+function fmtVec(vector) {
+  return vector.map(value => (Math.abs(value) < 0.0005 ? 0 : value).toFixed(3)).join(', ')
+}
+
 function renderInfo() {
   if (!state.model) {
     dom.info.innerHTML = '<div class="hint">未打开模型。</div>'
@@ -1348,6 +1393,35 @@ function renderInfo() {
   const groups = new Map()
   for (const body of state.model.rigidBodies) groups.set(body.groupIndex, (groups.get(body.groupIndex) || 0) + 1)
   const groupLines = [...groups].sort((a, b) => a[0] - b[0]).map(([group, count]) => `组${group}: ${count}`).join(' · ')
+
+  const bounds = modelBounds(state.model)
+  const unique = uniquePositionCount(state.model)
+  const shown = new Set()
+  for (const frame of state.model.frames) {
+    for (const element of frame.elements) if (element.target === 0) shown.add(element.index)
+  }
+  const hiddenBones = state.model.bones.length - shown.size
+  const ikBones = state.model.bones.filter(bone => (bone.flag & BONE_FLAG.IK) !== 0).length
+  const morphPanels = state.model.frames
+    .filter(frame => frame.elements.some(element => element.target === 1))
+    .map(frame => frame.name)
+    .filter(Boolean)
+  const builtinToon = state.model.materials.filter(material => material.toonFlag !== 0).length
+
+  const comment = String(meta.comment || '').trim()
+  const englishComment = String(meta.englishComment || '').trim()
+  const textureRows = state.model.textures.map((texture, index) => {
+    const uses = textureUsage(state.model, index)
+    const useLine = uses.length
+      ? `${uses.slice(0, 4).join(' · ')}${uses.length > 4 ? ` 等 ${uses.length} 处` : ''}`
+      : '未被材质引用'
+    return `<div class="tex-row">
+      <span class="mono" title="${escapeHtml(String(texture))}">${escapeHtml(String(texture) || '（空路径）')}</span>
+      <span class="tex-status" data-tex-status="${index}">检查中…</span>
+      <span class="tex-uses">${escapeHtml(useLine)}</span>
+    </div>`
+  }).join('')
+
   dom.info.innerHTML = `
     <h4>${escapeHtml(meta.modelName || '未命名')}</h4>
     <div class="hint">${escapeHtml(meta.englishModelName || '')}</div>
@@ -1357,12 +1431,39 @@ function renderInfo() {
     <div class="field-row"><span>编码</span><span>${meta.encoding === 0 ? 'UTF-16LE' : 'UTF-8'} · 附加UV ${meta.additionalUvNum}</span></div>
     <div class="field-row"><span>坐标</span><span>PMX 原始（左手系），渲染时转换</span></div>
     <div class="section-title">几何</div>
-    <div class="field-row"><span>顶点/面</span><span>${stats.vertexCount.toLocaleString()} / ${stats.faceCount.toLocaleString()}</span></div>
-    <div class="field-row"><span>材质/贴图</span><span>${stats.materialCount} / ${stats.textureCount}</span></div>
-    <div class="field-row"><span>骨骼</span><span>${stats.boneCount}</span></div>
+    <div class="field-row"><span>顶点</span><span>${stats.vertexCount.toLocaleString()}${unique === null ? '（大模型，未去重统计）' : ` · 不同位置 ${unique.toLocaleString()}`}</span></div>
+    <div class="field-row"><span>面</span><span>${stats.faceCount.toLocaleString()} 三角面</span></div>
+    <div class="field-row"><span>材质/贴图</span><span>${stats.materialCount} / ${stats.textureCount}${builtinToon ? ` · ${builtinToon} 个内置 Toon` : ''}</span></div>
+    <div class="field-row"><span>骨骼</span><span>${stats.boneCount}${ikBones ? ` · IK ${ikBones}` : ''}${hiddenBones > 0 ? ` · 未显示 ${hiddenBones}` : ''}</span></div>
+    <div class="field-row"><span>包围盒</span><span class="mono">${fmtVec(bounds.size)}（文件单位）</span></div>
+    <div class="hint mono">min ${escapeHtml(fmtVec(bounds.min))} · max ${escapeHtml(fmtVec(bounds.max))}</div>
+    ${comment || englishComment ? `
+      <div class="section-title">模型说明 / 使用条款</div>
+      <details class="comment"><summary>展开文件里写的内容</summary>
+        ${comment ? `<pre>${escapeHtml(comment)}</pre>` : ''}
+        ${englishComment ? `<pre class="dim">${escapeHtml(englishComment)}</pre>` : ''}
+      </details>` : ''}
+    <div class="section-title">贴图引用</div>
+    <div class="tex-table">${textureRows || '<div class="hint">没有贴图。</div>'}</div>
+    ${builtinToon ? `<div class="hint">${builtinToon} 个材质使用 MMD 内置共享 Toon（toon01–10），没有对应文件，标记为未检查。</div>` : ''}
+    <div class="section-title">材质</div>
+    <details class="comment"><summary>${stats.materialCount} 个材质</summary>
+      ${state.model.materials.map(material => {
+        const flags = materialFlagNames(material.flag)
+        const toon = material.toonFlag === 0
+          ? (modelTexturePath(state.model, material.toonIndex) || '无')
+          : `内置 toon${String(material.toonIndex + 1).padStart(2, '0')}`
+        return `<div class="tex-row">
+          <span class="mono" title="${escapeHtml(material.englishName || '')}">${escapeHtml(material.name || '材质')}</span>
+          <span class="dim">${material.faceCount.toLocaleString()} 面</span>
+          <span class="tex-uses">贴图 ${escapeHtml(modelTexturePath(state.model, material.textureIndex) || '无')} · Toon ${escapeHtml(toon)}${flags.length ? ` · ${escapeHtml(flags.join('/'))}` : ''}</span>
+        </div>`
+      }).join('')}
+    </details>
     <div class="section-title">表情</div>
     <div class="field-row"><span>总数</span><span>${stats.morphCount}</span></div>
     <div class="hint">${typeLines}</div>
+    ${morphPanels.length ? `<div class="hint">面板：${escapeHtml(morphPanels.slice(0, 6).join(' · '))}${morphPanels.length > 6 ? ` 等 ${morphPanels.length} 个` : ''}</div>` : ''}
     <div class="section-title">物理</div>
     <div class="field-row"><span>刚体/关节</span><span>${stats.rigidBodyCount} / ${stats.constraintCount}</span></div>
     <div class="hint">${groupLines}</div>
@@ -1371,6 +1472,54 @@ function renderInfo() {
     <div class="field-row"><span>弹簧链</span><span>${state.kit ? `${state.kit.springRig.stats.chains} 条` : '—'}</span></div>
     <div class="hint">保存 = 把当前内存里的模型写回 .pmx；没改过的字段按原字节写回，改过的只有你动的那部分。</div>
   `
+  void checkTextureRefs()
+}
+
+/**
+ * Vormio-style reference check: resolve each texture path against the model's
+ * own URL and HEAD it. Only paths under the served root can be checked; local
+ * files and absolute paths stay "未检查" instead of pretending to be missing.
+ */
+async function checkTextureRefs() {
+  if (!state.model) return
+  const nodes = [...dom.info.querySelectorAll('[data-tex-status]')]
+  if (!nodes.length) return
+  const base = state.baseUrl || ''
+  const cache = new Map()
+  for (const node of nodes) {
+    const index = Number(node.getAttribute('data-tex-status'))
+    const raw = String(state.model.textures[index] || '')
+    if (!raw) {
+      node.textContent = '空路径'
+      continue
+    }
+    if (!base) {
+      node.textContent = '本地文件，未检查'
+      node.classList.add('dim')
+      continue
+    }
+    const clean = raw.replace(/\\/g, '/')
+    if (/^[a-z]:/i.test(clean) || /^[a-z][a-z0-9+.-]*:/i.test(clean) || clean.startsWith('/')) {
+      node.textContent = '绝对路径，未检查'
+      node.classList.add('dim')
+      continue
+    }
+    let url
+    try {
+      url = new URL(clean, location.origin + base)
+    } catch {
+      node.textContent = '路径无效'
+      continue
+    }
+    if (!cache.has(url.href)) {
+      cache.set(url.href, fetch(url, { method: 'HEAD' }).then(response => (
+        response.ok ? '✓ 找到' : response.status === 404 ? '缺失' : `HTTP ${response.status}`
+      )).catch(() => '未检查'))
+    }
+    const status = await cache.get(url.href)
+    node.textContent = status
+    if (status === '缺失') node.classList.add('missing')
+  }
 }
 
 /* ------------------------------------------------------------------------- *

@@ -590,3 +590,17 @@ footer#status {
   .title { max-width: 26vw; }
   h3 { font-size: 10px; }
 }
+
+/* Vormio-style composition panel: texture references, material list, comments */
+.tex-table { display: flex; flex-direction: column; }
+.tex-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 11px; }
+.tex-row:first-child { border-top: 0; }
+.tex-row .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tex-status { color: var(--ok); white-space: nowrap; font-size: 10px; }
+.tex-status.missing { color: var(--danger); }
+.tex-status.dim { color: var(--dim); }
+.tex-uses { grid-column: 1 / -1; color: var(--dim); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+details.comment { margin: 4px 0; }
+details.comment summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+details.comment pre { margin: 6px 0; padding: 6px 8px; background: rgba(255, 255, 255, .03); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.6; color: var(--text); max-height: 240px; overflow: auto; }
+details.comment pre.dim { color: var(--dim); }
