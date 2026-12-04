@@ -43,6 +43,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Physics** — a built-in spring-bone solver turns the PMX rigid bodies into hair / skirt / sleeve chains with colliders: stable at idle, no ammo.js needed. ammo.js + `MMDAnimationHelper` still drive the rigid bodies while a `.vmd` motion plays.
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
+- **Custom background (0.2.0)** — upload an image from the ⚙ panel; it is cover-cropped to the panel (aspect ratio and original resolution kept, no recompression), stored in the browser via IndexedDB, and can be cleared again.
 - **PMX studio (0.1.0, PMD/VPD 0.2.0)** — open `.pmx` from the configured root or from disk, preview mesh/skeleton/materials/morphs, edit morph definitions and weights, add/delete morphs, inspect and edit rigid bodies & joints, play `.vmd`, **apply `.vpd` poses**, and save back — losslessly for untouched data. `.pmd` opens **read-only** (view, structure, morph weights, VMD; no save). See below.
 - **2D companion (0.2.0, experimental)** — a single-image rigged character exported from RuiC-2D: breathing, blinking, gaze that follows the pointer, click reactions and session-mood expressions. Off by default (`twoD: true`). See below.
 
@@ -197,7 +198,7 @@ another folder if you keep them elsewhere.
 | Double click | reset everything |
 | Click | random reaction + line |
 
-Settings (⚙, top right): show axes / idle physics (spring bones · ammo · off) / reset / physics reset / action buttons / motion buttons.
+Settings (⚙, top right): show axes / idle physics (spring bones · ammo · off) / reset / physics reset / upload or clear the background image / action buttons / motion buttons.
 
 ## Host API
 

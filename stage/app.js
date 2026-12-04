@@ -1392,6 +1392,114 @@ document.getElementById('btnPhys')?.addEventListener('click', () => {
   say('物理已重置', 1400)
 })
 
+/* ------------------------------------------------------------------------- *
+ * user background image (cover-cropped to the panel, original file kept)
+ * ------------------------------------------------------------------------- */
+
+const bgLayer = document.getElementById('bgLayer')
+const bgImage = document.getElementById('bgImage')
+const bgInput = document.getElementById('bgInput')
+const btnBg = document.getElementById('btnBg')
+const btnBgClear = document.getElementById('btnBgClear')
+const BG_DB = 'mmd-pet-bg'
+const BG_STORE = 'background'
+const BG_KEY = 'stage'
+let bgObjectUrl = ''
+
+function openBgDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) {
+      reject(new Error('indexedDB unavailable'))
+      return
+    }
+    const request = indexedDB.open(BG_DB, 1)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(BG_STORE)) db.createObjectStore(BG_STORE)
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+async function readBg() {
+  try {
+    const db = await openBgDb()
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_STORE, 'readonly')
+      const request = tx.objectStore(BG_STORE).get(BG_KEY)
+      request.onsuccess = () => resolve(request.result || null)
+      request.onerror = () => reject(request.error)
+    })
+  } catch {
+    return null
+  }
+}
+
+async function writeBg(blob) {
+  try {
+    const db = await openBgDb()
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_STORE, 'readwrite')
+      tx.objectStore(BG_STORE).put(blob, BG_KEY)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } catch {
+    /* private mode — the image still shows for this session */
+  }
+}
+
+async function dropBg() {
+  try {
+    const db = await openBgDb()
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_STORE, 'readwrite')
+      tx.objectStore(BG_STORE).delete(BG_KEY)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } catch {
+    /* ignore */
+  }
+}
+
+function applyBg(blob) {
+  if (bgObjectUrl) {
+    URL.revokeObjectURL(bgObjectUrl)
+    bgObjectUrl = ''
+  }
+  if (!blob) {
+    bgImage?.removeAttribute('src')
+    bgLayer?.classList.remove('on')
+    return
+  }
+  bgObjectUrl = URL.createObjectURL(blob)
+  if (bgImage) bgImage.src = bgObjectUrl
+  bgLayer?.classList.add('on')
+}
+
+btnBg?.addEventListener('click', () => bgInput?.click())
+bgInput?.addEventListener('change', async () => {
+  const file = bgInput.files && bgInput.files[0]
+  bgInput.value = ''
+  if (!file) return
+  if (!/^image\//.test(file.type)) {
+    say('这个文件不是图片', 1800)
+    return
+  }
+  applyBg(file)
+  await writeBg(file)
+  say('背景已保存，按侧栏比例裁剪显示', 2200)
+})
+btnBgClear?.addEventListener('click', async () => {
+  applyBg(null)
+  await dropBg()
+  say('背景已清除', 1600)
+})
+
+readBg().then(blob => { if (blob && blob.size) applyBg(blob) })
+
 const optPhysics = document.getElementById('optPhysics')
 
 function setPhysicsMode(mode) {

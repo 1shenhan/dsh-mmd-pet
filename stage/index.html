@@ -7,7 +7,16 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
   body { -webkit-user-select: none; user-select: none; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #bgLayer {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden;
+    display: none; pointer-events: none;
+  }
+  #bgLayer.on { display: block; }
+  #bgLayer img {
+    width: 100%; height: 100%; display: block;
+    object-fit: cover; object-position: center;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; position: relative; z-index: 1; }
   #hud {
     position: fixed; left: 8px; bottom: 8px; right: 8px;
     font: 11px/1.5 ui-monospace, Consolas, monospace;
@@ -111,6 +120,7 @@
 </script>
 </head>
 <body>
+<div id="bgLayer"><img id="bgImage" alt=""></div>
 <canvas id="c"></canvas>
 <div id="status"><div class="ring"></div><div id="statusText">加载中…</div><pre id="statusDetail"></pre></div>
 <div id="say"></div>
@@ -134,6 +144,9 @@
     <span><i style="background:#3e63dd"></i>Z</span>
   </div>
   <div class="row"><button id="btnReset" type="button">复位</button><button id="btnPhys" type="button">物理重置</button></div>
+  <div class="row"><button id="btnBg" type="button">上传背景</button><button id="btnBgClear" type="button">清除背景</button></div>
+  <input id="bgInput" type="file" accept="image/*" hidden>
+  <div class="hint">背景按侧栏比例裁剪（cover），保留原图分辨率，不压缩、不拉伸。</div>
   <div class="acts" id="motions"></div>
   <div class="acts" id="actions"></div>
   <div class="hint">拖白色中心点移动模型；拖红/绿轴绕 Z 轴旋转；拖蓝环绕 X 轴旋转。</div>
