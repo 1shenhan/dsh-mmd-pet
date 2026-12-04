@@ -260,6 +260,33 @@ export function buildSpringRig(mmd, opts = {}) {
     })
   }
 
+  // Most PMX files only put colliders on the torso/legs, so a skirt panel can
+  // pass straight through a hand in long motions that are not pre-baked. Add a
+  // synthetic kinematic sphere at each hand unless one already exists.
+  for (const name of ['左手首', '右手首']) {
+    const b = bones.findIndex(bone => bone && bone.name === name)
+    if (b < 0) continue
+    const radius = 0.028 * height
+    const existing = colliders.filter(col => col.bone === b)
+    if (existing.length) {
+      // Some models ship a tiny wrist collider (r≈0.13) that a skirt panel
+      // ignores; grow it to a hand-sized sphere instead of adding a second.
+      for (const col of existing) col.radius = Math.max(col.radius, radius)
+      continue
+    }
+    colliders.push({
+      bone: b,
+      local: [0, 0, 0],
+      center: [pos[b][0], pos[b][1], pos[b][2]],
+      axis: [0, 1, 0],
+      radius,
+      half: 0,
+      group: 0,
+      mask: 0xffff,
+      role: 'hand',
+    })
+  }
+
   // ---- attach colliders to chains, and keep the resting pose collision-free
   for (const chain of chains) {
     const allowed = []
