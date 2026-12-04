@@ -1,98 +1,82 @@
-# 物理烘焙（准备稿）
+# 物理烘焙（复用现成工具）
 
-> 2026-12-04 晚正式开始。目标：把 VMD 播放时的弹簧骨物理**预计算**成关键帧，
-> 舞台播放时不再跑物理解算，避免穿模、挤压抖动和不同机器上的差异。
+> 结论：不再自研烘焙格式，直接复用 [VMDPhysicsBake](https://github.com/yyc-git/VMDPhysicsBake)
+> （MIT，纯 Node + Ammo.js/Bullet）：输入 PMX + 动作 VMD，输出**逐帧物理骨 VMD**。
+> 舞台拿到 `baked: true` 的动作时跳过弹簧骨，直接播烘焙好的骨骼轨道。
 
-## 1. 范围（v1）
+## 1. 为什么用它
 
-- 只烘焙**弹簧骨**（`kit.springRig.chains[].joints[].bone` 指向的骨骼）。
-  - 千咲/莉莉这类模型约 250–300 根（莉莉 289 根，69 条链）。
-  - 身体、手臂、腿仍由 VMD 驱动；表情、相机不烘。
-- 烘焙结果只在**同一个模型 + 同一个 VMD** 下复用；文件名带模型 id。
-- 播放时：VMD 混音器照常更新身体 → 再覆写烘焙过的次级骨骼（头发/裙摆/袖口/尾巴）。
-  不再调用 `springSolver.update()`。
-- 没有烘焙文件时保持现状（弹簧骨实时算）。
+- 浏览器端没有可靠的一键 PMX 物理烘焙；自研格式/求解器要花大量时间调参。
+- VMDPhysicsBake 已经做了：Ammo.js 完整刚体+关节模拟、非物理骨关键帧原样保留、
+  morph 原样复制、确定性输出、SJIS VMD 写入、自检。
+- 产物就是普通 `.vmd`，MMD/我们舞台都能直接播，不需要新播放器逻辑。
 
-## 2. 为什么是 JSON 而不是 VMD
+## 2. 环境与安装
 
-- VMD 的骨骼名是 Shift-JIS；浏览器只有 `TextDecoder('shift-jis')`，没有对应的
-  `TextEncoder`。写 VMD 需要额外一张 Unicode→Shift-JIS 编码表。
-- 我们只需要**旋转**：`spring.js` 的求解器只改 `bone.quaternion`，局部位置不变。
-- JSON + Int16 量化体积可控，浏览器/Node 解码都快；以后要做 VMD 导出再加编码器。
+- Node.js 18.19+
+- 工具目录（本机）：`D:\dshmod\tools\vmd-bake`
+- 安装：`npm install --omit=dev`（依赖 `three@0.159`、`ammojs-typed`、`pako`）
 
-## 3. 数据格式（`mmd-pet-bake` v1）
+## 3. 烘焙
+
+```powershell
+node src/tool/bake-physics.mjs `
+  --pmx  "<模型.pmx>" `
+  --vmd  "<动作.vmd>" `
+  --output "<输出.bake.vmd>"
+```
+
+注意：工具默认 `bake-config.json` 是 demo 配置（`useLoader: true` 会走 demo 采样）。
+给普通模型用时应复制一份配置，设：
 
 ```json
 {
-  "format": "mmd-pet-bake",
-  "version": 1,
-  "model": "lily",
-  "motion": "motions/pretty-girl-tda.vmd",
-  "fps": 30,
-  "duration": 18.833,
-  "frameCount": 566,
-  "bones": ["スカート_0_0", "スカート_2_0", "…"],
-  "data": "base64(Int16Array, frames × bones × 4)"
+  "useLoader": false,
+  "helperDriver": false,
+  "fixedFPS": 60,
+  "physicsParams": { "frameRate": 30, "warmupFrames": 60, "solverIterations": 10 }
 }
 ```
 
-- 每帧每骨 4 个 int16：`q = int16 / 32767`，顺序 `(x, y, z, w)`，局部四元数。
-- 所有帧按 `frame * bones * 4 + bone * 4 + component` 连续存放。
-- 模型/动作不匹配时（id、duration 对不上）直接忽略烘焙。
+并放到 `src/tool/` 下，用 `--config <name>.json` 运行（配置路径相对 `src/tool/`）。
 
-存储命名：`<vmd 路径>.bake.<modelId>.json`，例如
-`motions/bakes/pretty-girl-tda.vmd.bake.lily.json`。
+Node 里没有浏览器纹理加载：`bake-physics.mjs` 已把 `TextureLoader` / `TGALoader`
+的 `load` 换成 1×1 占位（物理只需要骨骼/刚体）。如果升级工具，可能需要重新打这个补丁。
 
-## 4. 烘焙管线（制作台）
+## 4. 舞台接入
 
-1. 模型已打开、VMD 已载入且 `state.vmd` 存在。
-2. `kit.setSpringEnabled(true)`；`kit.resetPose()` + `kit.resetSpring()`。
-3. 取 `helper.objects.get(mesh).mixer`，`setTime(0)`；固定 30fps，逐帧：
-   - `helper.update(1/30)`
-   - `kit.mesh.updateMatrixWorld(true)`
-   - `kit.springSolver.update(1/30)`（等价于 `kit.update`）
-   - 对每根弹簧骨读 `bone.quaternion` 写入 Float32Array
-4. 结束后 `stopVmd(true)` 恢复显示，序列化并 POST 保存。
-5. 烘焙期间显示进度（每 10 帧让出一次主线程）。
+`motions.json` 的条目加 `"baked": true`：
 
-注意：`helper.update()` 的 afterglow/mixer 行为要按固定步长推进；先用 2 秒短片验证
-「烘焙播放」与「实时弹簧」的姿态误差，再开放长动作。
+```json
+{
+  "id": "pretty-girl-tda-baked",
+  "title": "漂亮女孩（TDA·物理烘焙）",
+  "path": "motions/pretty-girl-tda.bake.vmd",
+  "baked": true
+}
+```
 
-## 5. 保存接口
+宿主 `normalizeMotions` 会把 `baked` 透传到 `/api/manifest`；舞台点击该动作时：
 
-- 新增 `POST /mmd-pet/api/bake/save?path=<relative>`：body 为 JSON 文本，限制在
-  `<root>/motions/**` 下，原子写（临时文件 + rename）。
-- 制作台「VMD」页新增「烘焙物理」按钮；成功后 toast 显示路径与大小。
+- 仍然用 `MMDAnimationHelper` 播 VMD（烘焙骨在 VMD 里）
+- **跳过** `springSolver.update()`（`state.motionBaked`）
+- 不再走 ammo 实时物理
+- 没有 `baked` 标记的动作保持原逻辑（实时弹簧）
 
-## 6. 舞台播放
+预烘焙是按模型做的：同一份 VMD 在别的模型上骨骼名/比例不同，不能共用。
+文件名带模型名 `<motion>.bake.<modelId>.vmd` 只是为了管理。
 
-- `motions.json` 的条目可以加 `"bake": { "<modelId>": "<path>" }`，或舞台按命名约定探测。
-- 载入 VMD 后 fetch 烘焙文件；校验 `model`、`duration`、`frameCount`。
-- 播放循环：
-  - `helper.update(dt)` / mixer 更新身体；
-  - 计算当前时间对应的帧 `i = time * fps`，在 `i` 与 `i+1` 之间对每根骨做 slerp；
-  - 写入骨骼后 `mesh.updateMatrixWorld(true)`；
-  - **不调用** `springSolver.update`。
-- seek/loop 时直接用时间索引，不依赖物理状态，所以任意跳转都稳定。
-- 失败/缺失时回退弹簧骨。
+## 5. 体积/耗时（莉莉 + 漂亮女孩 TDA）
 
-## 7. 体积与耗时（莉莉 289 骨，30fps）
+- 模型：964 骨、782 刚体、1268 关节
+- 动作：18.83s（566 帧 @30fps）
+- 输出：35.1MB，316,205 条骨骼关键帧；烘焙约 1 分钟
+- 舞台加载约 3.3s（一次性），之后播放零物理解算
 
-- 20 秒：600 帧 × 289 × 4 × 2B ≈ 1.39 MB；base64 ≈ 1.85 MB。
-- 解码 ≈ 几 MB/s，可忽略；烘焙 600 帧预计数秒。
-- 只烘旋转、不烘位置，也不含表情/相机，体积可控。
+预烘焙 VMD 不适合打进 npm/GitHub；放本机 `motions/` 即可。
 
-## 8. 风险 / 待验证
+## 6. 后续可做
 
-1. `MMDAnimationHelper` 在固定 dt 下是否完全确定（afterglow、mixer 时间）。
-2. 起始几帧弹簧尚未稳定；烘焙从第 0 帧开始，可能需要 0.3s 预滚（pre-roll）。
-3. 模型/动作文件更新后烘焙过期：用 duration + 文件大小/mtime 校验。
-4. 只烘次级骨，身体仍由 VMD 驱动；两者必须严格同一 clip。
-5. 大模型（lite morph 模式）骨骼数不变，不影响烘焙。
-
-## 9. 今晚实施顺序
-
-1. `pmx/bake-core.js`：编码/解码/采样 + Node 测试（已备好）。
-2. 制作台烘焙按钮 + 保存接口。
-3. 舞台读取/覆盖 + 回退。
-4. 用「漂亮女孩（TDA）」18.8s 做验收：开/关烘焙对比穿模与耗时。
+- 制作台加「调用外部烘焙」按钮（需用户本机有 Node/工具目录）
+- 只烘指定骨骼子集 / 裁剪片段，减小体积
+- 先把短片段做成对比验收：实时弹簧 vs 烘焙，确认穿模与挤压改善

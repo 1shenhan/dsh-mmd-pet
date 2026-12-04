@@ -77,7 +77,7 @@ function normalizeList(declared, prefix, extra) {
 }
 
 function normalizeMotions(declared) {
-  return normalizeList(declared, 'motion-')
+  return normalizeList(declared, 'motion-', motion => ({ baked: motion.baked === true }))
 }
 
 async function readMotions(root) {

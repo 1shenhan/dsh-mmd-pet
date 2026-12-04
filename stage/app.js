@@ -115,6 +115,7 @@ const state = {
   shake: 0,
   action: null,
   motionActive: false,
+  motionBaked: false,
   idlePhysics: false,
   physicsIdle: false,
   usingHelper: false,
@@ -292,6 +293,7 @@ function loadAmmo() {
 function stopMotion() {
   state.motionActive = false
   state.motionStarted = 0
+  state.motionBaked = false
   if (helper && state.usingHelper) {
     try {
       helper.remove(state.mesh)
@@ -355,7 +357,9 @@ function enableIdlePhysics() {
   }
 }
 
-function playMotion(url) {
+function playMotion(input) {
+  const item = typeof input === 'string' ? { url: input } : (input || {})
+  const url = item.url
   if (!state.mesh || !url) return
   if (state.action) state.action = null
   if (!motionMixer) motionMixer = new THREE.AnimationMixer(state.mesh)
@@ -368,6 +372,7 @@ function playMotion(url) {
       if (match) track.name = match[1] + '.' + match[2]
     }
     stopMotion()
+    state.motionBaked = item.baked === true
     state.motionDuration = clip.duration
     state.motionStarted = performance.now()
     state.motionActive = true
@@ -375,7 +380,7 @@ function playMotion(url) {
     // 舞蹈里的头发/裙摆默认交给弹簧骨：PMX 自带的刚体链在这个模型上被 ammo
     // 一碰就炸（实测 3~4 秒翻转 3 rad），头发会像被吹散一样乱飘。
     // 只有用户在 ⚙ 里显式选了 ammo 才走真刚体。
-    const useAmmo = state.physicsMode === 'ammo'
+    const useAmmo = state.physicsMode === 'ammo' && !state.motionBaked
     state.usingAmmoMotion = useAmmo
 
     const prepare = useAmmo ? loadAmmo() : Promise.resolve()
@@ -412,7 +417,7 @@ function buildMotionBar(motions) {
     button.type = 'button'
     button.textContent = '♫'
     button.title = motion.title || motion.id
-    button.addEventListener('click', () => playMotion(motion.url))
+    button.addEventListener('click', () => playMotion(motion))
     bar.append(button)
   }
 }
@@ -924,7 +929,7 @@ function tick() {
       if (motionAction.time >= clip.duration - 1e-3 || !motionAction.isRunning()) stopMotion()
     }
     // 没有 ammo 的舞蹈：头发和裙摆继续由弹簧骨驱动，跟着动作甩但不炸。
-    if (state.spring && !(state.usingHelper && state.usingAmmoMotion)) {
+    if (state.spring && !(state.usingHelper && state.usingAmmoMotion) && !state.motionBaked) {
       state.mesh.updateMatrixWorld(true)
       state.spring.update(dt)
     }

@@ -186,6 +186,10 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
 }
 ```
 
+- `baked: true` marks a motion whose physics was baked offline into the VMD (see
+  [docs/PHYSICS-BAKE.md](docs/PHYSICS-BAKE.md)); the stage then skips the spring solver and
+  real-time physics for that clip. Bakes are per model, so give the baked entry its own title/path.
+
 Or set `config.models` directly in the patch if you prefer keeping everything in one place.
 
 `avatars/` — optional 2D characters for the **2D** mode: `<root>/avatars/<id>/` with

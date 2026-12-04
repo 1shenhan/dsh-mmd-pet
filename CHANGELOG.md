@@ -41,6 +41,8 @@
   `pose.faceYaw/lookX/lookY/zoom`、`pose.expression`，按模型在 `models.json` 里调。
 - 默认姿势改为**正脸向外**（`faceYaw: 0`），并新增 `pose.wristL` / `pose.wristR`
   旋转手骨，让手贴在下巴/脸颊附近而不是穿进脸；头颈改为轻微前倾。
+- 物理烘焙改为**复用 VMDPhysicsBake**（MIT）：离线把 PMX+VMD 烘成逐帧物理骨 VMD；
+  `motions.json` 条目支持 `baked: true`，舞台播放时跳过弹簧骨和实时物理。
 
 ## 0.1.1 — 2026-12-04
 
