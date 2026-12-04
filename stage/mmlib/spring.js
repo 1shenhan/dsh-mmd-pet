@@ -260,6 +260,26 @@ export function buildSpringRig(mmd, opts = {}) {
     })
   }
 
+  // Body capsules fitted from the real skinned mesh (see mesh-colliders.js).
+  // They fill the gaps between hand-placed PMX colliders so skirts/hair stop
+  // at the actual thigh/waist surface instead of passing through it.
+  for (const mc of (opts.meshColliders || mmd.meshColliders) || []) {
+    if (!mc || !(mc.radius > 0) || !(mc.half > 0)) continue
+    const b = mc.bone
+    if (!(b >= 0 && b < n)) continue
+    colliders.push({
+      bone: b,
+      local: mc.local,
+      center: mc.center,
+      axis: mc.axis || [0, 1, 0],
+      radius: mc.radius,
+      half: mc.half,
+      group: mc.group === undefined ? 0 : mc.group,
+      mask: mc.mask === undefined ? 0xffff : mc.mask,
+      role: 'mesh',
+    })
+  }
+
   // Most PMX files only put colliders on the torso/legs, so a skirt panel can
   // pass straight through a hand in long motions that are not pre-baked. Add a
   // synthetic kinematic sphere at each hand unless one already exists.

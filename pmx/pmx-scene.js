@@ -19,6 +19,7 @@
 import * as THREE from 'three'
 import { MMDLoader } from '../stage/lib/loaders/MMDLoader.js'
 import { buildSpringRig, createSpringSolver } from '../stage/mmlib/spring.js'
+import { buildMeshColliders } from '../stage/mmlib/mesh-colliders.js'
 import { MORPH_TYPE } from './pmx-core.js'
 
 /** Above this much memory for morph target arrays the studio switches to the
@@ -748,10 +749,12 @@ class SceneKit {
   }
 
   rebuildSpring() {
+    const meshColliders = buildMeshColliders(this.mesh, this.height)
     this.springRig = buildSpringRig({
       bones: this.geometry.userData.MMD.springBones,
       rigidBodies: this.geometry.userData.MMD.rigidBodies,
       constraints: this.geometry.userData.MMD.constraints,
+      meshColliders,
     }, { height: this.height })
     this.springSolver = createSpringSolver(THREE, this.springRig, this.bones)
     this.springStats = this.springRig.stats

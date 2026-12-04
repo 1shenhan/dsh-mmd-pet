@@ -16,6 +16,7 @@ import { MMDAnimationHelper } from './lib/animation/MMDAnimationHelper.js'
 import { resolveEmotions } from './mmlib/emotion.js'
 import { resolveRoles } from './mmlib/humanoid.js'
 import { buildSpringRig, createSpringSolver } from './mmlib/spring.js'
+import { buildMeshColliders } from './mmlib/mesh-colliders.js'
 
 const params = new URLSearchParams(location.search)
 const modelId = params.get('model') || ''
@@ -841,7 +842,12 @@ function start(item) {
               position: [world.x, world.y, world.z],
             }
           })
-          const rig = buildSpringRig({ bones: boneList, rigidBodies: mmd.rigidBodies }, { height: state.height })
+          const meshColliders = buildMeshColliders(mesh, state.height)
+          const rig = buildSpringRig({
+            bones: boneList,
+            rigidBodies: mmd.rigidBodies,
+            meshColliders,
+          }, { height: state.height })
           if (rig.chains.length) {
             state.spring = createSpringSolver(THREE, rig, skeleton)
             state.springStats = rig.stats
