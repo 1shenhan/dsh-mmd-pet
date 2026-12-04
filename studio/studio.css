@@ -531,6 +531,7 @@ footer#status {
 
 /* ---------- embedded / narrow mode (sidebar tab) ---------- */
 .narrow-only { display: none; }
+#panelGrip { display: none; }
 
 @media (max-width: 900px) {
   #top { padding: 5px 8px; gap: 5px; flex-wrap: wrap; }
@@ -574,6 +575,23 @@ footer#status {
     flex: 0 0 47%;
     border-left: 0;
     border-top: 1px solid var(--line);
+  }
+  #panelGrip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 12px;
+    height: 12px;
+    cursor: ns-resize;
+    touch-action: none;
+    background: rgba(255, 255, 255, .03);
+  }
+  #panelGrip::after {
+    content: "";
+    width: 46px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, .25);
   }
   #tabs button { padding: 4px 2px; font-size: 11px; }
   #morphList { max-height: 40%; }

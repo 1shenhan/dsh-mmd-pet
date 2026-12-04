@@ -309,6 +309,66 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 
+/**
+ * Narrow layout: the bottom panel (tabs + detail) can be resized by dragging
+ * the grip above it; the size is stored as a fraction of the main area so it
+ * survives window resizes. Double-click resets to the default 47%.
+ */
+function wirePanelResize() {
+  const right = $('#right')
+  const grip = $('#panelGrip')
+  if (!right || !grip) return
+  const KEY = 'mmd-pet.studioPanel'
+  const DEFAULT = 0.47
+  const MIN = 140
+  let ratio = DEFAULT
+  try {
+    const saved = Number(localStorage.getItem(KEY))
+    if (Number.isFinite(saved) && saved >= 0.15 && saved <= 0.85) ratio = saved
+  } catch { /* private mode */ }
+  const narrow = () => window.matchMedia('(max-width: 900px)').matches
+  const total = () => (right.parentElement ? right.parentElement.clientHeight : window.innerHeight) || 1
+  const clamp = value => Math.max(MIN, Math.min(total() - 120, value))
+  const apply = () => {
+    if (!narrow()) {
+      right.style.height = ''
+      right.style.flex = ''
+      return
+    }
+    const height = clamp(Math.round(total() * ratio))
+    right.style.height = height + 'px'
+    right.style.flex = '0 0 ' + height + 'px'
+  }
+  apply()
+  window.addEventListener('resize', apply)
+  let drag = null
+  grip.addEventListener('pointerdown', event => {
+    if (!narrow()) return
+    event.preventDefault()
+    drag = { y: event.clientY, height: right.offsetHeight }
+    try { grip.setPointerCapture?.(event.pointerId) } catch { /* synthetic pointers */ }
+  })
+  grip.addEventListener('pointermove', event => {
+    if (!drag) return
+    const height = clamp(drag.height + (drag.y - event.clientY))
+    right.style.height = height + 'px'
+    right.style.flex = '0 0 ' + height + 'px'
+  })
+  const end = () => {
+    if (!drag) return
+    drag = null
+    ratio = right.offsetHeight / total()
+    try { localStorage.setItem(KEY, String(ratio)) } catch { /* private mode */ }
+  }
+  grip.addEventListener('pointerup', end)
+  grip.addEventListener('pointercancel', end)
+  grip.addEventListener('dblclick', () => {
+    ratio = DEFAULT
+    apply()
+    try { localStorage.setItem(KEY, String(DEFAULT)) } catch { /* private mode */ }
+  })
+}
+
 /* ------------------------------------------------------------------------- *
  * viewport interaction
  * ------------------------------------------------------------------------- */
@@ -2068,8 +2128,9 @@ function wireEvents() {
 
 async function boot() {
   if (EMBED) document.body.classList.add('embed')
-  wireEvents()
-  resize()
+wireEvents()
+wirePanelResize()
+resize()
   requestAnimationFrame(frame)
   // Debug / test hook.  The studio is also driven by tools/test-studio.mjs and
   // by hand in the browser console; keeping one explicit handle beats guessing
