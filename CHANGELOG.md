@@ -36,6 +36,9 @@
   「清除背景」可移除。
 - 背景图可调**模糊（0–24px）/ 透明度（20–100%）/ 亮度（30–120%）**：⚙ 面板滑杆实时预览，
   设置存 localStorage；模糊时会自动轻微放大，避免边缘露出透明。
+- 默认初始姿势与取景改为**侧身、屈肘托腮、撑在侧栏底部**，初始表情默认「微笑」。
+  新增可覆盖的 `pose.armL/foreL/armR/foreR`、`pose.head/neck/upper`、
+  `pose.faceYaw/lookX/lookY/zoom`、`pose.expression`，按模型在 `models.json` 里调。
 
 ## 0.1.1 — 2026-12-04
 

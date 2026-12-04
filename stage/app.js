@@ -104,6 +104,7 @@ const state = {
   panY: 0,
   offsetZ: 0,
   zoom: 1,
+  lookX: 0,
   pointer: { x: 0, y: 0 },
   pointerRaw: { x: 0, y: 0 },
   reaction: 0,
@@ -134,6 +135,19 @@ const state = {
     swing: 0.3,
     arm: { x: 0.72, y: -0.72, z: 0.04 },
     fore: { x: 0.70, y: -0.71, z: 0.05 },
+    // 单侧覆盖：默认是「侧身、左肘撑在底边、手托脸」的姿势
+    armL: { x: 0.10, y: -0.95, z: 0.05 },
+    foreL: { x: -0.35, y: 0.80, z: 0.55 },
+    armR: { x: -0.25, y: -0.95, z: 0.05 },
+    foreR: { x: -0.20, y: -0.97, z: 0.05 },
+    upper: { x: 0.04, y: 0.02, z: 0.10 },
+    neck: { x: 0.02, y: -0.06, z: 0.18 },
+    head: { x: 0.02, y: -0.22, z: 0.38 },
+    faceYaw: 0.42,
+    lookY: 0.95,
+    lookX: -0.45,
+    zoom: 1.90,
+    expression: 'smile',
     // 0 = 腿不动。给大数值时大腿会外张，但不少 PMX 的腿部是 IK/变形骨驱动，
     // 直接转角会把膝盖附近的蒙皮撕开，所以默认关闭。
     spread: 0,
@@ -156,9 +170,11 @@ state.pose.arm.z = numParam('armz', state.pose.arm.z)
 state.pose.fore.x = numParam('forex', state.pose.fore.x)
 state.pose.fore.y = numParam('forey', state.pose.fore.y)
 state.pose.fore.z = numParam('forez', state.pose.fore.z)
-state.faceYaw = numParam('faceyaw', state.faceYaw)
-state.lookY = numParam('looky', 0)
-state.zoom = Math.max(0.2, numParam('zoom', 1))
+state.faceYaw = numParam('faceyaw', state.pose.faceYaw)
+state.lookY = numParam('looky', state.pose.lookY)
+state.lookX = numParam('lookx', state.pose.lookX)
+state.zoom = Math.max(0.2, numParam('zoom', state.pose.zoom))
+state.defaultExpression = state.pose.expression || 'smile'
 
 window.__mmd = state
 
@@ -509,7 +525,7 @@ function buildExpressionBar() {
     bar.append(button)
   }
   document.getElementById('facesWrap')?.classList.add('on')
-  setExpression('neutral')
+  setExpression(state.defaultExpression || 'smile')
 }
 
 /**
@@ -659,7 +675,7 @@ function fit(mesh) {
 
   const dist = computeBaseDistance()
   camera.position.set(0, state.height * 0.58, dist)
-  camera.lookAt(0, state.height * (state.lookY || 0.56), 0)
+  camera.lookAt(state.lookX || 0, state.height * (state.lookY || 0.56), 0)
   state.baseDist = dist
 }
 
@@ -686,6 +702,18 @@ function start(item) {
     for (const key of ['arm', 'fore']) {
       const dir = item.pose[key]
       if (dir && typeof dir === 'object') Object.assign(state.pose[key], dir)
+    }
+    for (const key of ['armL', 'foreL', 'armR', 'foreR', 'upper', 'neck', 'head']) {
+      const value = item.pose[key]
+      if (value && typeof value === 'object') state.pose[key] = { ...(state.pose[key] || {}), ...value }
+    }
+    for (const key of ['faceYaw', 'lookX', 'lookY', 'zoom']) {
+      const value = Number(item.pose[key])
+      if (Number.isFinite(value)) state[key] = value
+    }
+    if (typeof item.pose.expression === 'string') {
+      state.defaultExpression = item.pose.expression
+      state.expression = item.pose.expression
     }
   }
   progress('加载 ' + (item.title || item.id) + '…', item.url)
@@ -976,17 +1004,28 @@ function tick() {
     const followY = p.x * 0.55
     const followX = p.y * 0.28
 
-    rotateBone(upper, breath + sway * 0.5 + reactX * 0.3 + actUpperX, followY * 0.12, sway * 0.6)
-    rotateBone(neck, followX * 0.25 + reactX * 0.2, followY * 0.18, reactZ * 0.3)
-    rotateBone(head, followX * 0.75 + reactX * 0.8 + actHeadX + Math.sin(t * 0.9) * 0.012, followY * 0.8 + reactY + actHeadY, reactZ)
+    const poseUpper = state.pose.upper || { x: 0, y: 0, z: 0 }
+    const poseNeck = state.pose.neck || { x: 0, y: 0, z: 0 }
+    const poseHead = state.pose.head || { x: 0, y: 0, z: 0 }
+    rotateBone(upper, breath + sway * 0.5 + reactX * 0.3 + actUpperX + poseUpper.x, followY * 0.12 + poseUpper.y, sway * 0.6 + poseUpper.z)
+    rotateBone(neck, followX * 0.25 + reactX * 0.2 + poseNeck.x, followY * 0.18 + poseNeck.y, reactZ * 0.3 + poseNeck.z)
+    rotateBone(head, followX * 0.75 + reactX * 0.8 + actHeadX + poseHead.x + Math.sin(t * 0.9) * 0.012, followY * 0.8 + reactY + actHeadY + poseHead.y, reactZ + poseHead.z)
     const dirA = state.pose.arm
     const dirF = state.pose.fore
     const swayArm = Math.sin(t * 1.2) * 0.012
     if (state.armBones) {
-      const leftArm = (armOverride && armOverride.L && armOverride.L.arm) || [dirA.x + swayArm, dirA.y, dirA.z]
-      const leftFore = (armOverride && armOverride.L && armOverride.L.fore) || [dirF.x, dirF.y, dirF.z]
-      const rightArm = (armOverride && armOverride.R && armOverride.R.arm) || [-dirA.x - swayArm, dirA.y, dirA.z]
-      const rightFore = (armOverride && armOverride.R && armOverride.R.fore) || [-dirF.x, dirF.y, dirF.z]
+      const poseArmL = state.pose.armL
+      const poseForeL = state.pose.foreL
+      const poseArmR = state.pose.armR
+      const poseForeR = state.pose.foreR
+      const leftArm = (armOverride && armOverride.L && armOverride.L.arm)
+        || (poseArmL ? [poseArmL.x, poseArmL.y, poseArmL.z] : [dirA.x + swayArm, dirA.y, dirA.z])
+      const leftFore = (armOverride && armOverride.L && armOverride.L.fore)
+        || (poseForeL ? [poseForeL.x, poseForeL.y, poseForeL.z] : [dirF.x, dirF.y, dirF.z])
+      const rightArm = (armOverride && armOverride.R && armOverride.R.arm)
+        || (poseArmR ? [poseArmR.x, poseArmR.y, poseArmR.z] : [-dirA.x - swayArm, dirA.y, dirA.z])
+      const rightFore = (armOverride && armOverride.R && armOverride.R.fore)
+        || (poseForeR ? [poseForeR.x, poseForeR.y, poseForeR.z] : [-dirF.x, dirF.y, dirF.z])
       aim(state.armBones.L, state.armRest.L, _target.set(leftArm[0], leftArm[1], leftArm[2]))
       aim(state.armBones.R, state.armRest.R, _target.set(rightArm[0], rightArm[1], rightArm[2]))
       aim(state.armBones.FL, state.armRest.FL, _target.set(leftFore[0], leftFore[1], leftFore[2]))
@@ -1117,7 +1156,7 @@ function tick() {
     }
     const dist = (state.baseDist || 30) / state.zoom
     camera.position.z = dist
-    camera.lookAt(0, state.height * (state.lookY || 0.5), 0)
+    camera.lookAt(state.lookX || 0, state.height * (state.lookY || 0.5), 0)
   }
 
   renderer.render(scene, camera)
@@ -1611,6 +1650,7 @@ Object.assign(window.__mmd, {
   setGizmo,
   setPhysicsMode,
   resetView,
+  tick,
   actions: ACTIONS,
   gizmo,
   camera,
