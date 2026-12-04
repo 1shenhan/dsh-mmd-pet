@@ -812,10 +812,12 @@ function start(item) {
         position: bone.position.clone(),
         quaternion: bone.quaternion.clone(),
       }))
+      state.restByBone = new Map(state.restBones.map(item => [item.bone, item]))
       state.swayBones = state.restBones
         .filter(item => /Hair|Tail|Skirt|Dress|スカート|髪/i.test(item.bone.name))
         .slice(0, 90)
       mesh.updateMatrixWorld(true)
+      state.headBoundary = buildHeadBoundary(mesh, state.refs.head, state.height)
 
       // Spring-bone secondary motion: chains and colliders are read out of the
       // PMX rigid bodies, so hair and skirt swing without ammo.js and can never
@@ -913,6 +915,91 @@ function rotateBone(bone, x, y, z) {
   tmpE.set(x, y, z)
   tmpQ.setFromEuler(tmpE)
   bone.quaternion.copy(rest).multiply(tmpQ)
+}
+
+/**
+ * Fit an ellipsoid to the vertices that belong to the head bone. This is a real
+ * mesh boundary (not a hand-tuned box), used to push the hands out of the face
+ * when the model is turned to profile.
+ */
+function buildHeadBoundary(mesh, headBone, height) {
+  if (!mesh || !headBone || !mesh.skeleton) return null
+  const geometry = mesh.geometry
+  const position = geometry.attributes.position
+  const skinIndex = geometry.attributes.skinIndex
+  const skinWeight = geometry.attributes.skinWeight
+  if (!position || !skinIndex || !skinWeight) return null
+  const bones = mesh.skeleton.bones
+  const headIndex = bones.indexOf(headBone)
+  if (headIndex < 0) return null
+  mesh.updateMatrixWorld(true)
+  const inverseHead = new THREE.Matrix4().copy(headBone.matrixWorld).invert()
+  const vertex = new THREE.Vector3()
+  const min = new THREE.Vector3(Infinity, Infinity, Infinity)
+  const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity)
+  let count = 0
+  for (let i = 0; i < position.count; i += 1) {
+    let weight = 0
+    for (let k = 0; k < 4; k += 1) {
+      if (skinIndex.getComponent(i, k) === headIndex) weight += skinWeight.getComponent(i, k)
+    }
+    if (weight < 0.5) continue
+    vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(inverseHead)
+    min.min(vertex)
+    max.max(vertex)
+    count += 1
+  }
+  if (count < 50) return null
+  const center = min.clone().add(max).multiplyScalar(0.5)
+  const radii = max.clone().sub(min).multiplyScalar(0.5)
+  const margin = Math.max(0.04, (height || 20) * 0.004)
+  radii.x = Math.max(radii.x, margin)
+  radii.y = Math.max(radii.y, margin)
+  radii.z = Math.max(radii.z, margin)
+  return { bone: headBone, center, radii, vertices: count }
+}
+
+const repulseWorld = new THREE.Vector3()
+const repulseLocal = new THREE.Vector3()
+const repulseTarget = new THREE.Vector3()
+const repulseDelta = new THREE.Vector3()
+
+/**
+ * Push each hand bone to the outside of the head ellipsoid when it is inside.
+ * Only runs in the procedural idle pose; VMD/baked clips own their bone data.
+ */
+function applyHeadRepulsion() {
+  if (state.motionActive || !state.headBoundary || !state.handBones) return
+  const boundary = state.headBoundary
+  const head = boundary.bone
+  const center = boundary.center
+  const radii = boundary.radii
+  for (const key of ['L', 'R']) {
+    const hand = state.handBones[key]
+    if (!hand) continue
+    const rest = state.restByBone && state.restByBone.get(hand)
+    if (!rest) continue
+    hand.position.copy(rest.position)
+    hand.updateWorldMatrix(true, false)
+    hand.getWorldPosition(repulseWorld)
+    repulseLocal.copy(repulseWorld)
+    head.worldToLocal(repulseLocal)
+    const nx = (repulseLocal.x - center.x) / radii.x
+    const ny = (repulseLocal.y - center.y) / radii.y
+    const nz = (repulseLocal.z - center.z) / radii.z
+    const distance = Math.sqrt(nx * nx + ny * ny + nz * nz)
+    if (distance >= 1) continue
+    const scale = 1.18 / Math.max(distance, 1e-4)
+    repulseLocal.sub(center).multiplyScalar(scale).add(center)
+    repulseTarget.copy(repulseLocal)
+    head.localToWorld(repulseTarget)
+    hand.parent.worldToLocal(repulseTarget)
+    repulseDelta.copy(repulseTarget).sub(rest.position)
+    const limit = (state.height || 20) * 0.15
+    if (repulseDelta.length() > limit) repulseDelta.setLength(limit)
+    hand.position.copy(rest.position).add(repulseDelta)
+    hand.updateWorldMatrix(false, true)
+  }
 }
 
 function tick() {
@@ -1063,6 +1150,7 @@ function tick() {
       rotateBone(state.handBones.L, wristL.x, wristL.y, wristL.z)
       rotateBone(state.handBones.R, wristR.x, wristR.y, wristR.z)
     }
+    applyHeadRepulsion()
     if (state.legBones && state.pose.spread) {
       const spread = state.pose.spread + Math.sin(t * 0.6) * 0.006
       aim(state.legBones.L, state.legRest.L, _target.set(spread, -1, 0))
