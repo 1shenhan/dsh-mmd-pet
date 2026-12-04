@@ -108,13 +108,14 @@ export function readPmd(buffer) {
 
   const sourceBones = raw.bones || []
   const bones = sourceBones.map((bone, index) => {
+    const english = raw.englishBoneNames && raw.englishBoneNames[index]
     const ik = bone.type === 2
     let flag = BONE_FLAG.ROTATABLE | BONE_FLAG.VISIBLE | BONE_FLAG.ENABLED
     if (bone.type === 1) flag |= BONE_FLAG.MOVABLE
     if (ik) flag |= BONE_FLAG.IK
     return {
       name: bone.name || `骨骼${index}`,
-      englishName: (raw.englishBoneNames && raw.englishBoneNames[index]) || '',
+      englishName: (english && english.name) || '',
       position: Array.from(bone.position || [0, 0, 0]),
       parentIndex: Number.isInteger(bone.parentIndex) ? bone.parentIndex : -1,
       tailIndex: Number.isInteger(bone.tailIndex) ? bone.tailIndex : -1,
@@ -150,9 +151,10 @@ export function readPmd(buffer) {
     else if (morph.type === 7) { type = MORPH_TYPE.MATERIAL; panel = 0 }
     else if (morph.type > 7) return
     morphIndexMap.set(index, morphs.length)
+    const english = raw.englishMorphNames && raw.englishMorphNames[index]
     morphs.push({
       name: morph.name || `形变${index}`,
-      englishName: (raw.englishMorphNames && raw.englishMorphNames[index]) || '',
+      englishName: (english && english.name) || '',
       type,
       panel,
       elements: (morph.elements || []).map(element => ({ ...element })),

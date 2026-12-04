@@ -651,16 +651,29 @@ function fit(mesh) {
   const size = new THREE.Vector3()
   box.getSize(size)
   state.height = Math.max(size.y, 0.001)
+  state.width = Math.max(size.x, 0.001)
   state.center.set((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2)
 
   pivot.position.set(-state.center.x, -state.center.y, -state.center.z)
   state.radius = Math.max(size.x, size.y) * 0.5
 
-  const fov = THREE.MathUtils.degToRad(camera.fov)
-  const dist = (state.height * 0.5) / Math.tan(fov / 2) * 1.12
+  const dist = computeBaseDistance()
   camera.position.set(0, state.height * 0.58, dist)
   camera.lookAt(0, state.height * (state.lookY || 0.56), 0)
   state.baseDist = dist
+}
+
+/**
+ * Distance that fits both the height and the width into the viewport. The old
+ * height-only formula clipped the model in the narrow sidebar tab.
+ */
+function computeBaseDistance() {
+  const fov = THREE.MathUtils.degToRad(camera.fov)
+  const tan = Math.tan(fov / 2)
+  const aspect = Math.max(camera.aspect || 1, 0.2)
+  const vertical = (state.height * 0.5) / tan
+  const horizontal = (state.width || state.height) * 0.5 / (tan * aspect)
+  return Math.max(vertical, horizontal) * 1.12
 }
 
 function start(item) {
@@ -1117,6 +1130,7 @@ function resize() {
   renderer.setSize(w, h, false)
   camera.aspect = w / h
   camera.updateProjectionMatrix()
+  if (state.height) state.baseDist = computeBaseDistance()
 }
 
 new ResizeObserver(resize).observe(canvas)

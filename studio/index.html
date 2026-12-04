@@ -15,7 +15,7 @@
   <button id="btnModels" type="button" class="narrow-only" title="打开模型库">🗂 模型</button>
   <div class="title" id="modelTitle">未打开模型</div>
   <div class="grow"></div>
-  <label class="button" for="fileInput">打开本地 .pmx</label>
+  <label class="button" for="fileInput" title="打开本地 .pmx / .pmd">打开模型</label>
   <input id="fileInput" type="file" accept=".pmx,.pmd" hidden>
   <button id="btnSaveAs" type="button" disabled>另存为…</button>
   <button id="btnSave" type="button" class="primary" disabled>保存 <kbd>Ctrl+S</kbd></button>
@@ -29,7 +29,7 @@
       <div id="modelList" class="list"></div>
     </section>
     <section class="block">
-      <h3>磁盘上的 .pmx</h3>
+      <h3>磁盘上的 .pmx / .pmd</h3>
       <div id="fileList" class="list small"></div>
     </section>
     <section class="block stats" id="statsBox"></section>
@@ -47,7 +47,7 @@
       <button id="btnWire" type="button" title="线框模式">线框</button>
     </div>
     <div id="viewHint">左键旋转 · 右键拖拽平移 · 滚轮缩放 · 双击复位</div>
-    <div id="dropOverlay"><div>松开以打开 .pmx 文件</div></div>
+    <div id="dropOverlay"><div>松开以打开 .pmx / .pmd 文件</div></div>
   </div>
 
   <aside id="right">

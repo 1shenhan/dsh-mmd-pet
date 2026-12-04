@@ -19,7 +19,7 @@ import {
 } from '../pmx/pmx-core.js'
 import {
   addMorph, deleteMorph, updateMorph, addMorphElement, updateMorphElement,
-  removeMorphElement, moveMorph, morphTypeName, updateRigidBody, updateConstraint,
+  removeMorphElement, moveMorph, updateRigidBody, updateConstraint,
 } from '../pmx/pmx-edit.js'
 import { buildSceneKit } from '../pmx/pmx-scene.js'
 import { isPmd, readPmd } from '../pmx/pmd-core.js'
@@ -927,7 +927,7 @@ function renderMorphDetail() {
   `).join('')
 
   dom.morphDetail.innerHTML = `
-    <h4>${escapeHtml(morphLabel(morph.name))}${hasMorphLabel(morph.name) ? ` <span class="dim">${escapeHtml(morph.name)}</span>` : ''} <span class="dim">· ${morphTypeName(morph.type)}</span></h4>
+    <h4>${escapeHtml(morphLabel(morph.name))}${hasMorphLabel(morph.name) ? ` <span class="dim">${escapeHtml(morph.name)}</span>` : ''} <span class="dim">· ${shortType(morph.type)}</span></h4>
     <div class="field-row"><span>名称</span><input type="text" id="morphName" value="${escapeHtml(morph.name)}"></div>
     <div class="field-row"><span>英文名</span><input type="text" id="morphEnglish" value="${escapeHtml(morph.englishName || '')}"></div>
     <div class="field-row"><span>面板</span>
