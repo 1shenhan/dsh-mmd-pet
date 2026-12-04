@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
-  "version": "0.1.1",
-  "description": "Dock an MMD (PMX) character in the DeepSeek Harness right sidebar, edit the model in a browser studio (morphs, rigid bodies, VMD, lossless PMX save), plus an approval-gated MMD production preset. 0.1.1: one Pet sidebar entry, studio behind the tab's mode bar.",
+  "version": "0.2.0",
+  "description": "Dock a 3D MMD (PMX) or 2D RuiC-2D character in the DeepSeek Harness right sidebar, edit PMX in a browser studio (morphs, rigid bodies, VMD, lossless save), plus an approval-gated MMD production preset. 0.2.0: 2D companion mode (breathing/blink/mood/click reactions).",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",
@@ -18,6 +18,8 @@
     "three.js",
     "desktop-pet",
     "companion",
+    "2d-avatar",
+    "live2d",
     "sidebar"
   ],
   "exports": {
@@ -33,6 +35,7 @@
     "index.js",
     "mode.js",
     "client.js",
+    "2d",
     "pmx",
     "studio",
     "stage",

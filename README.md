@@ -1,5 +1,11 @@
 # dsh-mmd-pet
 
+> **0.2.0 · 2D 角色模式**
+>
+> 侧栏模式栏多了「2D」：把 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) 导出的
+> 角色包放进 `<root>/avatars/<id>/`，就能在侧栏里养一个会呼吸、眨眼、看鼠标、
+> 点一下有反应、还会跟着会话状态换表情的 2D 角色。3D MMD 与制作台照旧。
+>
 > **0.1.1 · 更改了图标分离问题**
 >
 > 侧栏左下角原来分离出的「千咲 / 制作台」两个按钮，合并成一个 **Pet** 按钮；
@@ -26,7 +32,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 ## What it does
 
 - **Right-sidebar tab** — one tab type (`mmd-pet`) registered on the shipped right Sidebar; a single **Pet** footer button and a composer-dock pill open it, and it may open once automatically per browser session.
-- **Two faces in one tab (0.1.0)** — a small mode bar at the top switches between **伙伴** (the stage) and **制作台** (the editor); the editor also opens as a full page for a big window.
+- **Three faces in one tab (0.2.0)** — a small mode bar at the top switches between **伙伴** (the 3D stage), **制作台** (the PMX editor) and **2D** (a RuiC-2D character); the editor also opens as a full page for a big window.
 - **Real MMD rendering** — three.js `MMDLoader` reads `.pmx` directly: textures, toon materials and outlines all come from the model itself. No format conversion.
 - **Alive while idle** — breathing, weight shift, pointer-following head/neck/torso, random blinking, and **spring-bone hair and skirt** that swing when she moves.
 - **Reactions** — click her for a random reaction plus a line; the host page can also make her talk.
@@ -37,6 +43,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
 - **PMX studio (0.1.0)** — open `.pmx` from the configured root or from disk, preview mesh/skeleton/materials/morphs, edit morph definitions and weights, add/delete morphs, inspect and edit rigid bodies & joints, play `.vmd`, and save back — losslessly for untouched data. See below.
+- **2D companion (0.2.0)** — a single-image rigged character exported from RuiC-2D: breathing, blinking, gaze that follows the pointer, click reactions and session-mood expressions. See below.
 
 ## PMX 制作台 (studio)
 
@@ -72,6 +79,35 @@ unaffected. Everything is still editable.
 
 Keyboard: `Ctrl+S` save, `Esc` stops playback. Mouse: left-drag orbit, right-drag pan,
 wheel zoom, double-click refit.
+
+## 2D companion (0.2.0)
+
+The mode bar has a third face: **🧸 2D**. It plays a character package exported by
+[RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) — a single-image 2D avatar editor (MIT).
+Put the package under `<root>/avatars/<id>/`:
+
+```
+<root>/avatars/<id>/
+  rig.json        # binding (required)
+  built/          # cut-out layer PNGs (required)
+  workspace.json  # optional (parts / display name)
+```
+
+Unzip RuiC-2D's `.yxavatar` export and copy `rig.json`, `workspace.json` and `built/` from
+its root; our page does not need RuiC-2D's own `player/` folder. Multiple characters get a
+picker; `?avatar=<id>` selects one, `?fit=cover` fills the panel, `?padSide=-0.15` tunes the
+zoom (the narrow sidebar defaults to `-0.16`).
+
+What the driver (`2d/driver.js`, our code) does: breathing, random blinking, pointer gaze,
+click → tilt + surprised mouth + a random line, and DSH session moods
+(`thinking / done / error / waiting`) mapped to face parameters. The sidebar posts
+`mmd-pet:mood`, `mmd-pet:say` and `mmd-pet:pause`; `window.__mmd2d` exposes the same for
+debugging.
+
+No Python/Node runtime is needed for playback: only `2d/vendor/mesh-avatar.js`
+(MIT, © Yuki Shindo, vendored from RuiC-2D) and the character's PNG/JSON. **No character
+assets are bundled** — RuiC-2D's sample character is author-reserved and the LivLiv library
+is non-commercial/attribution-only; use your own art. See [docs/2D-MODE.md](docs/2D-MODE.md).
 
 ## MMD 制作模式 (agent preset)
 
@@ -142,6 +178,10 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
 
 Or set `config.models` directly in the patch if you prefer keeping everything in one place.
 
+`avatars/` — optional 2D characters for the **2D** mode: `<root>/avatars/<id>/` with
+`rig.json` + `built/` (see [docs/2D-MODE.md](docs/2D-MODE.md)). Point `config.avatars` at
+another folder if you keep them elsewhere.
+
 ## Controls
 
 | Input | Effect |
@@ -176,6 +216,8 @@ frame.contentWindow.postMessage({ type: 'mmd-pet:action', value: 'wave' }, '*')
 The stage answers with `{type:'mmd-pet:ready', id}` or `{type:'mmd-pet:error', message}`; the tab body listens and shows the message instead of leaving a blank frame. The tab body also sends `{type:'mmd-pet:pause', value:boolean}` — while the tab is hidden the stage stops its render loop instead of burning GPU behind the panel. In 0.1.0 the tab body and the embedded studio also exchange `{type:'mmd-pet:model', id}` and `{type:'mmd-pet:mode', value:'stage'|'studio'}` so switching modes keeps the same model.
 
 Inside the stage everything is also reachable through `window.__mmd`; inside the studio, `window.__studio` (`state`, `save()`, `setMorph()`, `setView()`, `tick(dt)`).
+The **2D** mode listens to the same `mmd-pet:mood` / `mmd-pet:say` / `mmd-pet:pause`
+messages; `window.__mmd2d` exposes `setMood`, `say`, `react`, `boot(id)` and `state`.
 
 ### Studio routes (0.1.0)
 
@@ -188,6 +230,9 @@ The host half also serves:
 | `GET /mmd-pet/api/pmx/files` | every `.pmx` under `root` (bounded scan, newest first) |
 | `POST /mmd-pet/api/pmx/save?path=<relative>` | body = raw PMX bytes; atomic write + `.pmx.bak`; refused outside `root` |
 | `POST /mmd-pet/api/pmx/register` | `{id,title,path}` → adds/updates `models.json` |
+| `GET /mmd-pet/2d/` | the 2D driver page + vendored MeshAvatar runtime |
+| `GET /mmd-pet/avatars/` | RuiC-2D character packages under `<root>/avatars/` |
+| `GET /mmd-pet/api/avatars` | available 2D characters (`id`, `title`, `base`, `rig`) |
 
 `tools/preview.mjs` implements the same routes so the studio can be developed and
 tested without restarting DSH:
@@ -205,16 +250,19 @@ node tools/preview.mjs --root "/path/to/your/models-root" --port 7799
 - No shadow/lightmap rendering, no IK re-solve for arbitrary poses.
 - The tab renders in an `<iframe>`; keyboard input only reaches the stage after you click the canvas.
 - **Studio scope.** Mesh/vertex editing, bone editing and texture editing are not in this version. Material morph preview covers colour/opacity/shininess (texture tints are saved but not previewed); UV morphs are saved but not previewed; bone morphs preview unless a VMD is playing. PMX 2.1 soft bodies are preserved verbatim and not editable. On very large models (lite mode) VMD morph tracks are skipped; bones still animate.
+- **2D scope.** Playback only needs the vendored MeshAvatar runtime and the character's own PNG/JSON — no Python/Node. The driver does idle/blink/gaze/click/session moods; camera tracking (MediaPipe) and lip-sync are not wired in yet (the runtime has `setSpeaking`/`setVoiceLevel` for later). A single-image rig cannot invent occluded areas.
 
 ## Credits
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Short version: three.js (MIT), ammo.js (zlib), and the sample `wavefile_v2.vmd` by hino (redistribution allowed, commercial use requires contact).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Short version: three.js (MIT), ammo.js (zlib), the MeshAvatar runtime (MIT, © Yuki Shindo), and the sample `wavefile_v2.vmd` by hino (redistribution allowed, commercial use requires contact).
 
 ## 中文速览
 
 把 MMD（`.pmx`）人物停靠进 DSH 右侧栏当陪伴角色：待机呼吸、跟随鼠标、点击互动、按会话状态做反应、9 种表情、7 个内置动作、真实 `.vmd` 舞蹈、可选刚体物理，还有一套红绿蓝坐标轴用来摆位置和角度。
 
 0.1.0 起「千咲」页签顶部多了「伙伴 / 制作台」切换：制作台能直接打开 `.pmx`，看模型/骨骼/材质/表情树，改表情名字和元素、新建删除表情、改刚体与关节参数、播放 VMD，保存回 `.pmx`。**没改过的地方按原字节写回**——7 个真实模型实测「打开→保存」与原文件逐字节一致；改过的只有你动过的那几个字段。保存会留一份 `.pmx.bak`，另存为会自动登记到 `models.json`，侧栏立刻能选到。侧栏窄，模型库会自动收成抽屉；想要大窗口就点「整页 ↗」。
+
+0.2.0 又加了「2D」：把 [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) 导出的角色包解压到 `<root>/avatars/<id>/`（`rig.json` + `built/`），侧栏就能养一个会呼吸、眨眼、看鼠标、点一下有反应、跟着会话状态换表情的 2D 角色；3D 和制作台照旧。插件不附带角色素材，播放也不需要 Python。
 
 安装后用 `models.json` 指到你的模型目录（插件不附带任何模型），重启 DSH 生效。参数和常见问题见上面的英文部分，或 `docs/DETAIL.md`、`docs/PMX-STUDIO.md`。
 

@@ -125,7 +125,7 @@ window.__ModuleLoader__.load({
           }
 
           const push = React.useCallback(() => {
-            if (mode !== 'stage') return
+            if (mode === 'studio') return
             const frame = ref.current
             if (frame && frame.contentWindow) {
               frame.contentWindow.postMessage({ type: 'mmd-pet:mood', value: moodOf(status) }, '*')
@@ -167,7 +167,7 @@ window.__ModuleLoader__.load({
               } else if (data.type === 'mmd-pet:model') {
                 if (typeof data.id === 'string' && data.id) modelRef.current = data.id
               } else if (data.type === 'mmd-pet:mode') {
-                setMode(data.value === 'studio' ? 'studio' : 'stage')
+                setMode(data.value === 'studio' ? 'studio' : data.value === '2d' ? '2d' : 'stage')
               }
             }
             window.addEventListener('message', onMessage)
@@ -189,7 +189,7 @@ window.__ModuleLoader__.load({
           // GPU otherwise, because the iframe stays mounted).
           const paused = tabActive === null ? !onScreen : !tabActive
           React.useEffect(() => {
-            if (mode !== 'stage') return undefined
+            if (mode === 'studio') return undefined
             const frame = ref.current
             if (!frame || !frame.contentWindow) return
             frame.contentWindow.postMessage({ type: 'mmd-pet:pause', value: paused }, '*')
@@ -202,7 +202,9 @@ window.__ModuleLoader__.load({
           const modelId = modelRef.current || DEFAULT_MODEL
           const frameSrc = mode === 'stage'
             ? `/mmd-pet/stage/index.html?model=${encodeURIComponent(modelId)}&v=${STAGE_VERSION}`
-            : `/mmd-pet/studio/index.html?embed=1&model=${encodeURIComponent(modelId)}&v=${STAGE_VERSION}`
+            : mode === 'studio'
+              ? `/mmd-pet/studio/index.html?embed=1&model=${encodeURIComponent(modelId)}&v=${STAGE_VERSION}`
+              : `/mmd-pet/2d/index.html?embed=1&v=${STAGE_VERSION}`
 
           const modeButton = (value, icon, label) => h('button', {
             key: value,
@@ -238,6 +240,7 @@ window.__ModuleLoader__.load({
           },
           modeButton('stage', '🎎', t('mode.pet')),
           modeButton('studio', '🛠', t('studio.label')),
+          modeButton('2d', '🧸', '2D'),
           h('span', { key: 'grow', style: { flex: '1 1 auto' } }),
           h('a', {
             key: 'full',

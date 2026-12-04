@@ -28,6 +28,7 @@ function arg(name, fallback) {
 
 const ROOT = path.resolve(arg('root', process.env.MMD_ROOT || process.cwd()))
 const PORT = Number(arg('port', 7799))
+const AVATARS = path.join(ROOT, 'avatars')
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -83,6 +84,28 @@ async function manifest() {
   }
 }
 
+async function avatarList() {
+  const { readdir } = await import('node:fs/promises')
+  const entries = await readdir(AVATARS, { withFileTypes: true }).catch(() => [])
+  const list = []
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const dir = path.join(AVATARS, entry.name)
+    const rig = await stat(path.join(dir, 'rig.json')).catch(() => null)
+    if (!rig || !rig.isFile()) continue
+    let title = entry.name
+    try {
+      const workspace = JSON.parse(await readFile(path.join(dir, 'workspace.json'), 'utf8'))
+      if (workspace && typeof workspace.name === 'string' && workspace.name.trim()) title = workspace.name.trim()
+    } catch {
+      // optional
+    }
+    const base = '/mmd-pet/avatars/' + encodePath(entry.name) + '/'
+    list.push({ id: entry.name, title, base, rig: base + 'rig.json' })
+  }
+  return list.sort((a, b) => a.title.localeCompare(b.title, 'zh'))
+}
+
 function sendJson(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(value))
@@ -94,6 +117,7 @@ const server = http.createServer(async (req, res) => {
     const pathname = decodeURIComponent(url.pathname)
 
     if (pathname === '/mmd-pet/api/manifest') return sendJson(res, 200, await manifest())
+    if (pathname === '/mmd-pet/api/avatars') return sendJson(res, 200, { avatars: await avatarList() })
     if (pathname === '/mmd-pet/api/pmx/files') return sendJson(res, 200, { files: await scanPmxFiles(ROOT) })
 
     if (pathname === '/mmd-pet/api/pmx/save') {
@@ -113,6 +137,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/mmd-pet/stage/')) file = inside(path.join(REPO, 'stage'), pathname.slice('/mmd-pet/stage'.length))
     else if (pathname.startsWith('/mmd-pet/studio/')) file = inside(path.join(REPO, 'studio'), pathname.slice('/mmd-pet/studio'.length))
     else if (pathname.startsWith('/mmd-pet/pmx/')) file = inside(path.join(REPO, 'pmx'), pathname.slice('/mmd-pet/pmx'.length))
+    else if (pathname.startsWith('/mmd-pet/2d/')) file = inside(path.join(REPO, '2d'), pathname.slice('/mmd-pet/2d'.length))
+    else if (pathname.startsWith('/mmd-pet/avatars/')) file = inside(AVATARS, pathname.slice('/mmd-pet/avatars'.length))
     else if (pathname.startsWith('/mmd-pet/models/')) file = inside(ROOT, pathname.slice('/mmd-pet'.length))
     else if (pathname.startsWith('/mmd-pet/motions/')) file = inside(ROOT, pathname.slice('/mmd-pet'.length))
 

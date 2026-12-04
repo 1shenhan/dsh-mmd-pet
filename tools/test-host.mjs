@@ -62,6 +62,9 @@ await writeFile(modelFile, source)
 await writeFile(path.join(WORK, 'models.json'), JSON.stringify({
   models: [{ id: 'test', title: '测试模型', path: 'models/test.pmx' }],
 }, null, 2))
+await mkdir(path.join(WORK, 'avatars', 'test-avatar'), { recursive: true })
+await writeFile(path.join(WORK, 'avatars', 'test-avatar', 'rig.json'), '{"version":1}')
+await writeFile(path.join(WORK, 'avatars', 'test-avatar', 'workspace.json'), JSON.stringify({ name: '测试2D角色' }))
 
 const routes = []
 const fakeCtx = {
@@ -87,6 +90,19 @@ check('pmx-core.js 可访问', core.status === 200 && core.body.toString().inclu
 
 const scene = await request(server, 'GET', '/mmd-pet/pmx/pmx-scene.js')
 check('pmx-scene.js 可访问', scene.status === 200 && scene.body.toString().includes('buildSceneKit'))
+
+const twoD = await request(server, 'GET', '/mmd-pet/2d/index.html')
+check('2D 驱动页可访问', twoD.status === 200 && twoD.body.toString().includes('MMD 伙伴 · 2D'))
+
+const runtime = await request(server, 'GET', '/mmd-pet/2d/vendor/mesh-avatar.js')
+check('MeshAvatar 运行时可访问', runtime.status === 200 && runtime.body.toString().includes('createMeshAvatar'))
+
+const avatars = await request(server, 'GET', '/mmd-pet/api/avatars')
+const avatarsJson = JSON.parse(avatars.body.toString())
+check('avatars API 列出角色', avatarsJson.avatars.some(item => item.id === 'test-avatar' && item.title === '测试2D角色'), JSON.stringify(avatarsJson))
+
+const rigFile = await request(server, 'GET', '/mmd-pet/avatars/test-avatar/rig.json')
+check('角色 rig.json 可访问', rigFile.status === 200)
 
 const manifest = await request(server, 'GET', '/mmd-pet/api/manifest')
 const manifestJson = JSON.parse(manifest.body.toString())

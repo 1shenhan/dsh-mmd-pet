@@ -44,6 +44,18 @@ build your own and point `models.json` at them.
 - `tools/test-pmx-core.mjs` uses the vendored three.js `mmd-parser` as an
   independent parser when cross-checking written files.
 
+## MeshAvatar runtime (0.2.0) — `2d/vendor/mesh-avatar.js`
+
+- License: MIT — © 2026 Yuki Shindo (Mesh Avatar Studio). The full text is kept
+  next to the file as `2d/vendor/LICENSE-mesh-avatar.txt`.
+- Vendored from [RuiC-2D](https://github.com/HRuiCcc/RuiC-2D) (MIT), which builds
+  its 2D avatar playback on this runtime. This package ships the runtime only; the
+  2D driver page (`2d/`) is our own code.
+- **No character assets are bundled.** RuiC-2D's example characters
+  ("大肥鱼1号") are author-reserved, and its LivLiv library is non-commercial,
+  attribution-required and not redistributable on its own. Users must supply
+  their own exported `.yxavatar` packages under `<root>/avatars/<id>/`.
+
 ## Design reference (no code taken)
 
 - **[VRMify](https://github.com/JiGuang283/VRMify)** by JiGuang283 — GPL-3.0.

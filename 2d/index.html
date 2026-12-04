@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMD 伙伴 · 2D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { -webkit-user-select: none; user-select: none; }
+  #avatar { width: 100%; height: 100%; display: block; touch-action: none; }
+  #picker {
+    position: fixed; left: 8px; top: 8px; z-index: 3;
+    font: 11px/1.4 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #picker[hidden] { display: none; }
+  #picker select {
+    padding: 2px 6px; border-radius: 6px;
+    border: 1px solid rgba(127,127,127,.4);
+    background: rgba(255,255,255,.82); color: #222; font: inherit; cursor: pointer;
+  }
+  #bubble {
+    position: fixed; left: 50%; top: 8px; transform: translateX(-50%) scale(.96);
+    max-width: 86%; padding: 6px 10px; border-radius: 10px;
+    background: rgba(255,255,255,.92); color: #222;
+    font: 12px/1.45 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+    opacity: 0; transition: opacity .16s ease, transform .16s ease;
+    pointer-events: none; text-align: center; z-index: 4;
+  }
+  #bubble.on { opacity: 1; transform: translateX(-50%) scale(1); }
+  #hint {
+    position: fixed; inset: 0; display: none;
+    align-items: center; justify-content: center; padding: 18px;
+    color: #aab3c2; text-align: center; white-space: pre-wrap;
+    font: 12px/1.6 ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+  }
+  #hint.on { display: flex; }
+</style>
+</head>
+<body>
+<canvas id="avatar"></canvas>
+<div id="picker" hidden><select id="avatarSelect" aria-label="选择 2D 角色"></select></div>
+<div id="bubble"></div>
+<div id="hint"></div>
+<script src="./vendor/mesh-avatar.js"></script>
+<script type="module" src="./driver.js"></script>
+</body>
+</html>

@@ -11,7 +11,7 @@
  *                       registration, plus a diagnostic ping
  * The client tab is only an <iframe> pointing at that shell.
  */
-import { readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +22,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const STAGE_DIR = path.join(HERE, 'stage')
 const STUDIO_DIR = path.join(HERE, 'studio')
 const PMX_DIR = path.join(HERE, 'pmx')
+const TWO_D_DIR = path.join(HERE, '2d')
 const ROUTE = '/mmd-pet'
 
 const MIME = {
@@ -41,6 +42,10 @@ const MIME = {
   '.pmx': 'application/octet-stream',
   '.pmd': 'application/octet-stream',
   '.vmd': 'application/octet-stream',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.webp': 'image/webp',
 }
 
 function mimeOf(file) {
@@ -122,6 +127,7 @@ export function apply(ctx, config) {
 
 function installHost(ctx, config = {}) {
   const root = config.root ? path.resolve(String(config.root)) : defaultRoot()
+  const avatarsDir = config.avatars ? path.resolve(String(config.avatars)) : path.join(root, 'avatars')
   const declared = Array.isArray(config.models) ? config.models : null
   const debug = Boolean(config.debug)
   // models.json is re-read when its mtime changes, so editing it does not need a
@@ -146,6 +152,31 @@ function installHost(ctx, config = {}) {
     }
     cached = { at: Date.now(), mtime, models }
     return models
+  }
+
+  /** RuiC-2D character packages: <avatarsDir>/<id>/{rig.json,built/}. */
+  async function listAvatars() {
+    const entries = await readdir(avatarsDir, { withFileTypes: true }).catch(() => [])
+    const list = []
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+      const dir = path.join(avatarsDir, entry.name)
+      const rig = await stat(path.join(dir, 'rig.json')).catch(() => null)
+      if (!rig || !rig.isFile()) continue
+      let title = entry.name
+      try {
+        const workspace = JSON.parse(await readFile(path.join(dir, 'workspace.json'), 'utf8'))
+        if (workspace && typeof workspace.name === 'string' && workspace.name.trim()) {
+          title = workspace.name.trim()
+        }
+      } catch {
+        // workspace.json is optional; the folder name is a fine fallback
+      }
+      const base = `${ROUTE}/avatars/${encodeURIComponent(entry.name)}/`
+      list.push({ id: entry.name, title, base, rig: base + 'rig.json' })
+    }
+    list.sort((a, b) => a.title.localeCompare(b.title, 'zh'))
+    return list
   }
 
   async function send(res, status, headers, body) {
@@ -244,6 +275,10 @@ function installHost(ctx, config = {}) {
         return sendJson(res, 200, { files: await scanPmxFiles(root) })
       }
 
+      if (pathname === ROUTE + '/api/avatars') {
+        return sendJson(res, 200, { avatars: await listAvatars() })
+      }
+
       if (pathname.startsWith(ROUTE + '/stage/')) {
         if (debug) ctx.logger?.info?.(`[mmd-pet] stage ${pathname}`)
         else if (!loggedStage) {
@@ -260,6 +295,15 @@ function installHost(ctx, config = {}) {
       }
       if (pathname.startsWith(ROUTE + '/pmx/')) {
         return serveFile(res, PMX_DIR, pathname.slice((ROUTE + '/pmx').length), false)
+      }
+
+      // 2D companion page (our driver + the vendored MeshAvatar runtime) and the
+      // character packages the user exports from RuiC-2D.
+      if (pathname.startsWith(ROUTE + '/2d/')) {
+        return serveFile(res, TWO_D_DIR, pathname.slice((ROUTE + '/2d').length), false)
+      }
+      if (pathname.startsWith(ROUTE + '/avatars/')) {
+        return serveFile(res, avatarsDir, pathname.slice((ROUTE + '/avatars').length), false)
       }
 
       if (pathname.startsWith(ROUTE + '/models/')) {
@@ -289,5 +333,6 @@ function installHost(ctx, config = {}) {
 
   const source = declared && declared.length ? 'configured models' : 'models.json'
   ctx.logger?.info?.(`[mmd-pet] root ${root} (${source})`)
+  ctx.logger?.info?.(`[mmd-pet] avatars ${avatarsDir}`)
   ctx.logger?.info?.('[mmd-pet] studio at /mmd-pet/studio/index.html')
 }
