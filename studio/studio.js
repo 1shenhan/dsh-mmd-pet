@@ -22,6 +22,7 @@ import {
   removeMorphElement, moveMorph, morphTypeName, updateRigidBody, updateConstraint,
 } from '../pmx/pmx-edit.js'
 import { buildSceneKit } from '../pmx/pmx-scene.js'
+import { isPmd, readPmd } from '../pmx/pmd-core.js'
 import { MMDLoader } from '../stage/lib/loaders/MMDLoader.js'
 import { MMDAnimationHelper } from '../stage/lib/animation/MMDAnimationHelper.js'
 
@@ -102,6 +103,7 @@ const state = {
   baseUrl: '',
   title: '',
   local: false,
+  readOnly: false,
   dirty: false,
   selectedMorph: -1,
   selectedRigid: 0,
@@ -437,7 +439,7 @@ function renderFileList() {
   const current = state.path
   const shown = state.files.filter(file => file.path !== current).slice(0, 200)
   if (!shown.length) {
-    dom.fileList.innerHTML = '<li class="dim">root 目录里没有其它 .pmx</li>'
+    dom.fileList.innerHTML = '<li class="dim">root 目录里没有其它 .pmx / .pmd</li>'
     return
   }
   for (const file of shown) {
@@ -475,11 +477,7 @@ async function openFromUrl(url, relative, title, modelId) {
 
 async function loadLocalFile(file) {
   if (!/\.(pmx|pmd)$/i.test(file.name)) {
-    toast('请选择 .pmx 文件', true)
-    return
-  }
-  if (/\.pmd$/i.test(file.name)) {
-    toast('PMD 是旧格式，制作台只支持 PMX（可以用 MMD 或 PMXEditor 转成 PMX）', true)
+    toast('请选择 .pmx 或 .pmd 文件', true)
     return
   }
   setBusy(`读取 ${file.name}…`)
@@ -501,15 +499,16 @@ async function loadLocalFile(file) {
 
 async function loadModel(arrayBuffer, options) {
   state.busy = true
-  setBusy('解析 PMX…')
+  const format = isPmd(arrayBuffer) ? 'pmd' : 'pmx'
+  setBusy(format === 'pmd' ? '解析 PMD（只读）…' : '解析 PMX…')
   await new Promise(resolve => setTimeout(resolve, 20))
   let model
   try {
-    model = readPmx(arrayBuffer)
+    model = format === 'pmd' ? readPmd(arrayBuffer) : readPmx(arrayBuffer)
   } catch (error) {
     state.busy = false
     setBusy(null)
-    toast(`PMX 解析失败：${error.message}`, true)
+    toast(`${format === 'pmd' ? 'PMD' : 'PMX'} 解析失败：${error.message}`, true)
     throw error
   }
 
@@ -541,6 +540,7 @@ async function loadModel(arrayBuffer, options) {
   state.baseUrl = options.baseUrl || ''
   state.title = options.title || model.metadata.modelName || '未命名'
   state.local = Boolean(options.local)
+  state.readOnly = model.metadata.format === 'pmd'
   state.dirty = false
   state.selectedMorph = -1
   state.selectedRigid = 0
@@ -588,9 +588,9 @@ function renderAll() {
 
 function updateButtons() {
   const has = Boolean(state.model)
-  dom.save.disabled = !has || state.local
-  dom.saveAs.disabled = !has
-  dom.stage.disabled = !has || !state.path
+  dom.save.disabled = !has || state.local || state.readOnly
+  dom.saveAs.disabled = !has || state.readOnly
+  dom.stage.disabled = !has || !state.path || state.readOnly
   dom.play.disabled = !state.vmd
   dom.stop.disabled = !state.vmd
 }
@@ -602,7 +602,9 @@ function updateStatus() {
     dom.statusDirty.hidden = true
     return
   }
-  dom.statusPath.textContent = state.local ? `${state.title}（本地文件，贴图不解析，保存需另存为）` : (state.path || state.title)
+  dom.statusPath.textContent = state.readOnly
+    ? `${state.title}（PMD 只读，不能保存）`
+    : state.local ? `${state.title}（本地文件，贴图不解析，保存需另存为）` : (state.path || state.title)
   const stats = state.model.stats
   dom.statusMeta.textContent = `${stats.vertexCount.toLocaleString()} 顶点 · ${stats.faceCount.toLocaleString()} 面 · ${stats.materialCount} 材质 · ${stats.boneCount} 骨骼 · ${stats.morphCount} 表情 · ${stats.rigidBodyCount} 刚体 · ${stats.constraintCount} 关节`
   dom.statusDirty.hidden = !state.dirty
@@ -634,7 +636,7 @@ function renderStats() {
   const rows = [
     ['模型名', escapeHtml(meta.modelName || '—')],
     ['英文名', escapeHtml(meta.englishModelName || '—')],
-    ['版本', `PMX ${meta.version}`],
+    ['版本', `${meta.format === 'pmd' ? 'PMD' : 'PMX'} ${meta.version}`],
     ['大小', bytes(stats.byteLength)],
     ['顶点', stats.vertexCount.toLocaleString()],
     ['面', stats.faceCount.toLocaleString()],
@@ -644,7 +646,7 @@ function renderStats() {
     ['表情', stats.morphCount],
     ['刚体', stats.rigidBodyCount],
     ['关节', stats.constraintCount],
-    ['索引', `v${meta.vertexIndexSize} t${meta.textureIndexSize} m${meta.materialIndexSize} b${meta.boneIndexSize} mo${meta.morphIndexSize} r${meta.rigidBodyIndexSize}`],
+    ['索引', meta.format === 'pmd' ? '—' : `v${meta.vertexIndexSize} t${meta.textureIndexSize} m${meta.materialIndexSize} b${meta.boneIndexSize} mo${meta.morphIndexSize} r${meta.rigidBodyIndexSize}`],
   ]
   dom.stats.innerHTML = rows.map(([key, value]) => `<span class="k">${key}</span><span><b>${value}</b></span>`).join('')
   dom.stats.innerHTML += `<div class="full dim">${escapeHtml(state.path || state.title)}</div>`
@@ -1427,9 +1429,10 @@ function renderInfo() {
     <div class="hint">${escapeHtml(meta.englishModelName || '')}</div>
     <div class="section-title">文件</div>
     <div class="field-row"><span>路径</span><span class="mono">${escapeHtml(state.path || '（本地文件，未在 root 下）')}</span></div>
+    <div class="field-row"><span>格式</span><span>${meta.format === 'pmd' ? `PMD ${meta.version} · 只读` : `PMX ${meta.version}`}</span></div>
     <div class="field-row"><span>大小</span><span>${bytes(stats.byteLength)}</span></div>
-    <div class="field-row"><span>编码</span><span>${meta.encoding === 0 ? 'UTF-16LE' : 'UTF-8'} · 附加UV ${meta.additionalUvNum}</span></div>
-    <div class="field-row"><span>坐标</span><span>PMX 原始（左手系），渲染时转换</span></div>
+    <div class="field-row"><span>编码</span><span>${meta.encoding === 'shift-jis' ? 'Shift-JIS（PMD）' : meta.encoding === 0 ? 'UTF-16LE' : 'UTF-8'}${meta.format === 'pmd' ? '' : ` · 附加UV ${meta.additionalUvNum}`}</span></div>
+    <div class="field-row"><span>坐标</span><span>${meta.format === 'pmd' ? 'MMD 原始（左手系），渲染时转换' : 'PMX 原始（左手系），渲染时转换'}</span></div>
     <div class="section-title">几何</div>
     <div class="field-row"><span>顶点</span><span>${stats.vertexCount.toLocaleString()}${unique === null ? '（大模型，未去重统计）' : ` · 不同位置 ${unique.toLocaleString()}`}</span></div>
     <div class="field-row"><span>面</span><span>${stats.faceCount.toLocaleString()} 三角面</span></div>
@@ -1470,7 +1473,9 @@ function renderInfo() {
     <div class="section-title">预览</div>
     <div class="field-row"><span>表情模式</span><span>${state.kit ? (state.kit.morphMode === 'eager' ? '全部实时混合' : '单表情按需（大模型内存保护）') : '—'}</span></div>
     <div class="field-row"><span>弹簧链</span><span>${state.kit ? `${state.kit.springRig.stats.chains} 条` : '—'}</span></div>
-    <div class="hint">保存 = 把当前内存里的模型写回 .pmx；没改过的字段按原字节写回，改过的只有你动的那部分。</div>
+    <div class="hint">${state.readOnly
+      ? 'PMD 只读：不能在制作台保存；需要编辑请先用 MMD / PMXEditor 转成 PMX。'
+      : '保存 = 把当前内存里的模型写回 .pmx；没改过的字段按原字节写回，改过的只有你动的那部分。'}</div>
   `
   void checkTextureRefs()
 }
@@ -1701,6 +1706,10 @@ function toggleWireframe() {
 
 async function saveModel(targetPath, { register = false, title } = {}) {
   if (!state.model) return false
+  if (state.readOnly) {
+    toast('PMD 是只读格式，不能保存；需要编辑请先用 MMD/PMXEditor 转成 PMX', true)
+    return false
+  }
   if (!targetPath) {
     toast('本地文件需要先「另存为」到模型目录', true)
     return false
@@ -1780,6 +1789,10 @@ async function registerModel(entry) {
 
 async function saveAs() {
   if (!state.model) return
+  if (state.readOnly) {
+    toast('PMD 是只读格式，不能另存为 .pmx', true)
+    return
+  }
   const base = state.path || `models/${basename(state.title || 'model').replace(/\.pmx$/i, '')}.pmx`
   const suggestion = base.replace(/\.pmx$/i, '') + '_edited.pmx'
   const values = await modal({

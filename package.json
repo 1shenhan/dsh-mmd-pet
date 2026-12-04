@@ -1,7 +1,7 @@
 {
   "name": "dsh-mmd-pet",
   "version": "0.2.0",
-  "description": "Dock a 3D MMD (PMX) character in the DeepSeek Harness right sidebar, edit PMX in a browser studio (morphs, rigid bodies, VMD, lossless save), plus an approval-gated MMD production preset. 0.2.0 adds an experimental, opt-in 2D companion (twoD: true).",
+  "description": "Dock a 3D MMD (PMX) character in the DeepSeek Harness right sidebar, edit PMX in a browser studio (morphs, rigid bodies, VMD, lossless save), open PMD read-only, plus an approval-gated MMD production preset. 0.2.0 adds an experimental, opt-in 2D companion (twoD: true).",
   "type": "module",
   "license": "MIT",
   "author": "Aifli",

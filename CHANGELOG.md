@@ -14,6 +14,9 @@
 - 运行时 `2d/vendor/mesh-avatar.js`（MIT，© Yuki Shindo）从 RuiC-2D vendored；
   示例角色与 LivLiv 素材不在包内。
 - 新增路由：`/mmd-pet/2d/`、`/mmd-pet/avatars/`、`/mmd-pet/api/avatars`。
+- 制作台可打开 **PMD 1.0（只读）**：查看网格/材质/骨骼/表情、拖动表情权重、播放 VMD、
+  结构分析与贴图引用检查；保存/另存为禁用。PMD 由 vendored `mmd-parser` 解析后映射到
+  统一的模型结构，物理只统计不演算。
 
 ## 0.1.1 — 2026-12-04
 

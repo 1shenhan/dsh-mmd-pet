@@ -51,7 +51,7 @@ export async function scanPmxFiles(root, limit = 400) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         await walk(full, depth + 1)
-      } else if (/\.pmx$/i.test(entry.name)) {
+    } else if (/\.(pmx|pmd)$/i.test(entry.name)) {
         const info = await stat(full).catch(() => null)
         if (!info || !info.isFile()) continue
         out.push({

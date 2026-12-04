@@ -43,7 +43,7 @@ Dock an **MMD (`.pmx`) character** in the DeepSeek Harness **right sidebar** as 
 - **Physics** — a built-in spring-bone solver turns the PMX rigid bodies into hair / skirt / sleeve chains with colliders: stable at idle, no ammo.js needed. ammo.js + `MMDAnimationHelper` still drive the rigid bodies while a `.vmd` motion plays.
 - **Transform gizmo** — a settings panel can show RGB axes at the model's visual centre: drag the centre to move her, drag the X/Y arrows to roll, drag the Z ring to pitch.
 - **Model switching** — when more than one model is configured a picker appears in the corner.
-- **PMX studio (0.1.0)** — open `.pmx` from the configured root or from disk, preview mesh/skeleton/materials/morphs, edit morph definitions and weights, add/delete morphs, inspect and edit rigid bodies & joints, play `.vmd`, and save back — losslessly for untouched data. See below.
+- **PMX studio (0.1.0, PMD 0.2.0)** — open `.pmx` from the configured root or from disk, preview mesh/skeleton/materials/morphs, edit morph definitions and weights, add/delete morphs, inspect and edit rigid bodies & joints, play `.vmd`, and save back — losslessly for untouched data. `.pmd` opens **read-only** (view, structure, morph weights, VMD; no save). See below.
 - **2D companion (0.2.0, experimental)** — a single-image rigged character exported from RuiC-2D: breathing, blinking, gaze that follows the pointer, click reactions and session-mood expressions. Off by default (`twoD: true`). See below.
 
 ## PMX 制作台 (studio)
@@ -59,7 +59,7 @@ What it can do — the basics Blender + mmd_tools gives you for a `.pmx`, minus 
 
 | Area | What works |
 |---|---|
-| Open / preview | every `.pmx` under `root` (the picker comes from the same scan as the stage), drag-and-drop a local file, `?model=<id>` / `?path=<relative>` deep links. Mesh, materials, skeleton, IK and grants are rendered with the same three.js path and MMD toon materials as the stage, so the preview matches the sidebar. A **结构** tab lists every bone (indented by hierarchy, with flags and IK data) and every material (texture, colour, edge); the viewport can overlay the skeleton and switch to wireframe. |
+| Open / preview | every `.pmx` and `.pmd` under `root` (the picker comes from the same scan as the stage), drag-and-drop a local file, `?model=<id>` / `?path=<relative>` deep links. Mesh, materials, skeleton, IK and grants are rendered with the same three.js path and MMD toon materials as the stage, so the preview matches the sidebar. **PMD is view-only**: structure, morph weights and VMD work; save/save-as are disabled. A **结构** tab lists every bone (indented by hierarchy, with flags and IK data) and every material (texture, colour, edge); the viewport can overlay the skeleton and switch to wireframe. |
 | Expressions | weight sliders for every morph (brow/eye/mouth panels are filters), live preview of vertex / group / bone / material morphs, rename, move, add and delete morphs, edit the individual elements (vertex index + offset, bone + rotation, material colours…). Deleting a morph repairs group morphs and display frames that referenced it. |
 | Physics | list and edit rigid bodies (shape, size, mass, damping, restitution, friction, group/mask, mode) and joints (limits, springs). Spring-bone chains are re-derived after each edit, and the viewport can show the swing live. |
 | VMD | play any motion from `motions.json` or a local `.vmd` on the current model, with pause / stop / seek / speed / loop. IK and inherited bone transforms are solved by `MMDAnimationHelper`; morph tracks play on models that use full morph targets. |
@@ -255,6 +255,7 @@ node tools/preview.mjs --root "/path/to/your/models-root" --port 7799
 - No shadow/lightmap rendering, no IK re-solve for arbitrary poses.
 - The tab renders in an `<iframe>`; keyboard input only reaches the stage after you click the canvas.
 - **Studio scope.** Mesh/vertex editing, bone editing and texture editing are not in this version. Material morph preview covers colour/opacity/shininess (texture tints are saved but not previewed); UV morphs are saved but not previewed; bone morphs preview unless a VMD is playing. PMX 2.1 soft bodies are preserved verbatim and not editable. On very large models (lite mode) VMD morph tracks are skipped; bones still animate.
+- **PMD is read-only.** `.pmd` has no writer here; the studio renders it, lists its structure and lets you drag morph weights, but save and save-as stay disabled. Physics is counted (rigid bodies/joints) but not simulated for PMD, matching Vormio's MMD viewer.
 - **2D scope.** Playback only needs the vendored MeshAvatar runtime and the character's own PNG/JSON — no Python/Node. The driver does idle/blink/gaze/click/session moods; camera tracking (MediaPipe) and lip-sync are not wired in yet (the runtime has `setSpeaking`/`setVoiceLevel` for later). A single-image rig cannot invent occluded areas.
 
 ## Credits

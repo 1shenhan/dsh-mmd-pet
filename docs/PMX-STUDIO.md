@@ -8,6 +8,7 @@
 ```
 pmx/
   pmx-core.js     PMX 2.0/2.1 无损读写（Node + 浏览器通用，无依赖）
+  pmd-core.js     PMD 1.0 只读解析（mmd-parser 适配到统一的模型结构）
   pmx-edit.js     编辑操作：morph 增删改、刚体/关节、材质、引用清理
   pmx-scene.js    pmx-core 模型 → three.js SkinnedMesh（材质复用 MMDLoader 的 builder）
   pmx-server.js   宿主侧文件 API：扫描 / 原子保存 + .bak / models.json 登记
@@ -32,6 +33,14 @@ tools/
 `?embed=1`，页面走窄屏布局：模型库变成抽屉（模型按钮）、视口在上、五个面板在下；
 制作台向父窗口发 `{type:'mmd-pet:model', id}` 告诉页签当前模型，页签切回舞台时带上
 同一个 id。整页版 `/mmd-pet/studio/index.html` 继续保留。
+
+## PMD（只读）
+
+`.pmd` 走 `pmd-core.js`：用 vendored three.js `mmd-parser` 以左手系解析，映射成
+`readPmx` 同样的模型结构（顶点/面/材质/骨骼/IK/表情/显示帧/贴图），因此渲染、结构页、
+信息页和表情权重都能复用。PMD 没有无损写回实现：`save`/`saveAs` 禁用，不能登记到
+`models.json` 给舞台用；物理只统计刚体/关节，不演算。PMD 的 morph 类型 1–4 是顶点
+形变按面板（眉/目/口/その他）分组，5–7 是骨骼/UV/材质形变。
 
 ## 2. 为什么自己写解析器
 

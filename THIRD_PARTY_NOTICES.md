@@ -43,6 +43,9 @@ build your own and point `models.json` at them.
   into `pmx/`.
 - `tools/test-pmx-core.mjs` uses the vendored three.js `mmd-parser` as an
   independent parser when cross-checking written files.
+- **PMD (0.2.0):** `pmx/pmd-core.js` uses the vendored three.js `mmd-parser`
+  (`parsePmd`, MIT) to read `.pmd` files and maps the result into the same model
+  shape as `readPmx`. PMD support is read-only; no PMD writer is included.
 
 ## MeshAvatar runtime (0.2.0) — `2d/vendor/mesh-avatar.js`
 
