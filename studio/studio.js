@@ -27,6 +27,7 @@ import { MMDLoader } from '../stage/lib/loaders/MMDLoader.js'
 import { MMDAnimationHelper } from '../stage/lib/animation/MMDAnimationHelper.js'
 import { CCDIKSolver } from '../stage/lib/animation/CCDIKSolver.js'
 import { Parser as MMDParser } from '../stage/lib/libs/mmdparser.module.js'
+import { morphLabel, hasMorphLabel } from './morph-names.js'
 
 const $ = selector => document.querySelector(selector)
 const $$ = selector => Array.from(document.querySelectorAll(selector))
@@ -753,6 +754,7 @@ function visibleMorphs() {
       if (!keyword) return true
       return morph.name.toLowerCase().includes(keyword)
         || morph.englishName.toLowerCase().includes(keyword)
+        || morphLabel(morph.name).toLowerCase().includes(keyword)
     })
 }
 
@@ -774,7 +776,7 @@ function renderMorphList() {
     const weight = state.kit ? state.kit.getMorphWeight(index) : 0
     row.innerHTML = `
       <div class="top">
-        <span class="name" title="${escapeHtml(morph.name)}">${escapeHtml(morph.name)}</span>
+        <span class="name" title="${escapeHtml(morph.name)}">${escapeHtml(morphLabel(morph.name))}${hasMorphLabel(morph.name) ? `<span class="dim"> ${escapeHtml(morph.name)}</span>` : ''}</span>
         <span class="tag">${escapeHtml(shortType(morph.type))}</span>
       </div>
       <span class="val">${Math.round(weight * 100)}</span>
@@ -865,7 +867,7 @@ function renderMorphDetail() {
   `).join('')
 
   dom.morphDetail.innerHTML = `
-    <h4>${escapeHtml(morph.name)} <span class="dim">· ${morphTypeName(morph.type)}</span></h4>
+    <h4>${escapeHtml(morphLabel(morph.name))}${hasMorphLabel(morph.name) ? ` <span class="dim">${escapeHtml(morph.name)}</span>` : ''} <span class="dim">· ${morphTypeName(morph.type)}</span></h4>
     <div class="field-row"><span>名称</span><input type="text" id="morphName" value="${escapeHtml(morph.name)}"></div>
     <div class="field-row"><span>英文名</span><input type="text" id="morphEnglish" value="${escapeHtml(morph.englishName || '')}"></div>
     <div class="field-row"><span>面板</span>
