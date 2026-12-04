@@ -12,7 +12,7 @@ DSH 的“发现”页读的是一份 **market index JSON**。当前这台机器
 |---|---|
 | `package.json` 声明 `dsh.bundle.patch` | ✅ `./cordis.patch.yml` |
 | 仓库根有 `cordis.patch.yml` | ✅ |
-| 已发布 npm（评审会拿 registry 核对） | ✅ `dsh-mmd-pet@0.1.1`，`latest` 指向它 |
+| 已发布 npm（评审会拿 registry 核对） | ✅ `dsh-mmd-pet@0.1.3`，`latest` 指向它（0.1.3 覆盖 2D/PMD/VPD/背景/物理烘焙等全部本地功能） |
 | 仓库有真实代码、非占位 | ✅ |
 | 仓库 topic 含 `dsh-plugin` | ❌ 目前 topics 是 `deepseek-harness, desktop-pet, dsh, mmd, plugin, pmx, threejs, vmd`，**要加 `dsh-plugin`** |
 | 仓库满 1 天 | ⏳ `created_at=2026-12-03T15:25:55Z`，即 **2026-12-04 23:25（北京时间）之后**才满 24h |
@@ -67,7 +67,7 @@ icon: https://raw.githubusercontent.com/1shenhan/dsh-mmd-pet/main/docs/icon-180.
 
 - 索引由 GitHub Actions **每天 03:17 UTC（北京 11:17）** 重建，也可手动触发；
 - GitHub Pages 镜像约 **10 分钟**更新；jsDelivr 最长 **12 小时**缓存；
-- 市场里显示 npm 的哪个版本，由索引探测 registry 决定（我们已发布 `0.1.1`）。
+- 市场里显示 npm 的哪个版本，由索引探测 registry 决定（我们已发布 `0.1.3`）。
 
 也就是说：**PR 合并后的下一次重建**，市场里就能搜到并安装；不用重新发 npm。
 
