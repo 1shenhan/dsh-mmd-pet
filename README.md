@@ -176,6 +176,11 @@ Two small files live in **`root`** (see `cordis.patch.yml`). Samples are in [`ex
 - `path` is relative to `root`; keep the model's own folder layout (PMX stores texture paths relative to the `.pmx`).
 - `pose` is optional and overrides the defaults per model. Direction keys are `{x,y,z}` in model space; the arm ones can be symmetric (`arm` / `fore`) or per side (`armL` / `foreL` / `armR` / `foreR`, which win). `wristL` / `wristR` rotate the hand bones so the palm fits the face instead of clipping into it. `head` / `neck` / `upper` add `{x,y,z}` rotations, `faceYaw` turns the whole model, `lookX` / `lookY` / `zoom` set the default framing, and `expression` picks the initial face (`smile` by default). Older keys (`drop`, `swing`, `spread`) still work.
 
+The default left-arm resting pose is solved with a fixed forward elbow direction
+(`pose.ikLeft: true`), so the forearm stays in front of the chest on different
+PMX skeletons. Providing `armL` / `foreL` (or `arm` / `fore`) for a model turns
+that off automatically; set `pose.ikLeft: false` to use the raw directions.
+
 `motions.json` — optional `.vmd` dances:
 
 ```json

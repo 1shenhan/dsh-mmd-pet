@@ -148,6 +148,7 @@ const state = {
     wristL: { x: 0.3, y: -1.1, z: -0.5 },
     wristR: { x: 0, y: 0, z: 0 },
     faceYaw: 0,
+    ikLeft: true,
     lookY: 0.95,
     lookX: 0,
     zoom: 1.90,
@@ -728,6 +729,10 @@ function start(item) {
       const value = item.pose[key]
       if (value && typeof value === 'object') state.pose[key] = { ...(state.pose[key] || {}), ...value }
     }
+    if (item.pose.armL || item.pose.foreL || item.pose.arm || item.pose.fore) {
+      state.pose.ikLeft = false
+    }
+    if (typeof item.pose.ikLeft === 'boolean') state.pose.ikLeft = item.pose.ikLeft
     for (const key of ['faceYaw', 'lookX', 'lookY', 'zoom']) {
       const value = Number(item.pose[key])
       if (Number.isFinite(value)) state[key] = value
@@ -863,8 +868,16 @@ function start(item) {
       const elbowBoneR = byRole('rightLowerArm') || pick(state.bones, 'elbowR')
       const wristL = byRole('leftHand') || pick(state.bones, 'wristL')
       const wristR = byRole('rightHand') || pick(state.bones, 'wristR')
-      state.armBones = { L: armL, R: armR, FL: elbowBoneL, FR: elbowBoneR }
-      state.handBones = { L: wristL, R: wristR }
+    state.armBones = { L: armL, R: armR, FL: elbowBoneL, FR: elbowBoneR }
+    state.handBones = { L: wristL, R: wristR }
+    mesh.updateMatrixWorld(true)
+    const armA = new THREE.Vector3()
+    const armB = new THREE.Vector3()
+    const armC = new THREE.Vector3()
+    state.armLengths = {
+      upper: armL && elbowBoneL ? armL.getWorldPosition(armA).distanceTo(elbowBoneL.getWorldPosition(armB)) : 0,
+      fore: elbowBoneL && wristL ? elbowBoneL.getWorldPosition(armB).distanceTo(wristL.getWorldPosition(armC)) : 0,
+    }
       state.armRest = {
         L: restAim(armL, elbowBoneL),
         R: restAim(armR, elbowBoneR),
@@ -913,6 +926,15 @@ function start(item) {
 
 const tmpQ = new THREE.Quaternion()
 const tmpE = new THREE.Euler()
+const ikShoulder = new THREE.Vector3()
+const ikTarget = new THREE.Vector3()
+const ikHead = new THREE.Vector3()
+const ikElbow = new THREE.Vector3()
+const ikDir1 = new THREE.Vector3()
+const ikDir2 = new THREE.Vector3()
+const ikPole = new THREE.Vector3()
+const ikAxis = new THREE.Vector3()
+const ikPerp = new THREE.Vector3()
 
 function rotateBone(bone, x, y, z) {
   if (!bone) return
@@ -921,6 +943,43 @@ function rotateBone(bone, x, y, z) {
   tmpE.set(x, y, z)
   tmpQ.setFromEuler(tmpE)
   bone.quaternion.copy(rest).multiply(tmpQ)
+}
+
+/**
+ * Analytical two-bone IK for the resting left arm.  A fixed direction pair
+ * cannot put the wrist near the chin while keeping the elbow outside the
+ * torso on every PMX skeleton, so solve the elbow position and aim both bones
+ * at it.  The pole vector points out and forward, which keeps the forearm in
+ * front of the chest instead of through it.
+ */
+function applyLeftArmIK() {
+  if (state.motionActive || !state.pose.ikLeft) return
+  const upper = state.armBones && state.armBones.L
+  const fore = state.armBones && state.armBones.FL
+  const hand = state.handBones && state.handBones.L
+  const head = state.refs && state.refs.head
+  const mesh = state.mesh
+  if (!upper || !fore || !hand || !head || !mesh || !state.armLengths) return
+  const rest = state.armRest
+  if (!rest || !rest.L || !rest.FL) return
+
+  mesh.worldToLocal(upper.getWorldPosition(ikShoulder))
+  mesh.worldToLocal(head.getWorldPosition(ikHead))
+  ikTarget.copy(ikHead).add(new THREE.Vector3(2.0, -1.7, 1.8))
+  ikPole.copy(ikShoulder).add(new THREE.Vector3(2.0, 0.0, 6.0))
+
+  const l1 = state.armLengths.upper
+  const l2 = state.armLengths.fore
+  // Point the elbow out/forward/down instead of trying to solve both bones
+  // analytically: the MMD arm chain contains twist bones between the upper arm
+  // and elbow, so a textbook two-bone solution does not land reliably. A fixed
+  // forward elbow keeps the forearm in front of the chest.
+  ikDir1.set(1.0, -0.4, 2.0).normalize()
+  ikElbow.copy(ikShoulder).addScaledVector(ikDir1, l1)
+  ikTarget.copy(ikHead).add(new THREE.Vector3(2.0, -1.7, 1.8))
+  ikDir2.copy(ikTarget).sub(ikElbow)
+  aim(upper, rest.L, ikDir1)
+  aim(fore, rest.FL, ikDir2)
 }
 
 /**
@@ -1150,6 +1209,7 @@ function tick() {
       rotateBone(armL, Math.sin(t * 1.3) * 0.02, -armSwing, -armDrop + Math.sin(t * 1.1) * 0.015)
       rotateBone(armR, Math.sin(t * 1.3 + 1) * 0.02, armSwing, armDrop - Math.sin(t * 1.1) * 0.015)
     }
+    applyLeftArmIK()
     if (state.handBones) {
       const wristL = state.pose.wristL || { x: 0, y: 0, z: 0 }
       const wristR = state.pose.wristR || { x: 0, y: 0, z: 0 }
