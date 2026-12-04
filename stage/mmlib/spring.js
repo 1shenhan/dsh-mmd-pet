@@ -23,10 +23,11 @@ const LEG_PARTS = /UpperLeg|LowerLeg|Foot|Toes/
 const DEFAULTS = {
   // gravity is in model units/s^2 with a 1.6 m tall model ≈ 20 units, so these
   // are small on purpose: hair should mostly hold its shape, a skirt should fall
-  hair: { stiffness: 10, drag: 0.62, gravity: 2 },
-  skirt: { stiffness: 38, drag: 0.62, gravity: 7 },
-  sleeve: { stiffness: 17, drag: 0.5, gravity: 2 },
-  other: { stiffness: 12, drag: 0.5, gravity: 2 },
+  // limit is the VRM-style cone half-angle (radians) around the rest direction.
+  hair: { stiffness: 10, drag: 0.62, gravity: 2, limit: 1.25 },
+  skirt: { stiffness: 38, drag: 0.62, gravity: 7, limit: 1.05 },
+  sleeve: { stiffness: 17, drag: 0.5, gravity: 2, limit: 1.25 },
+  other: { stiffness: 12, drag: 0.5, gravity: 2, limit: 1.2 },
 }
 
 function length3(v) {
@@ -73,6 +74,7 @@ export function buildSpringRig(mmd, opts = {}) {
   if (!n || !rbs.length) return empty
 
   const height = opts.height || 20
+  const limits = opts.limits || mmd.limits || {}
   const perMeter = height / 1.6
   const segMin = 0.12 * perMeter
   const segMinLower = 0.05 * perMeter
@@ -192,6 +194,8 @@ export function buildSpringRig(mmd, opts = {}) {
 
     const kind = lower ? 'skirt' : limb && limb.kind === 'arm' ? 'sleeve' : 'hair'
     const tuning = DEFAULTS[kind] || DEFAULTS.other
+    const override = limits[kind] && Number(limits[kind].limit)
+    const limit = Number.isFinite(override) ? override : tuning.limit
     const points = kept.map(b => pos[b]).concat([tailPos])
 
     const joints = kept.map((b, i) => {
@@ -205,6 +209,7 @@ export function buildSpringRig(mmd, opts = {}) {
         stiffness: tuning.stiffness,
         drag: tuning.drag,
         gravity: tuning.gravity,
+        limit,
         // A small skin margin keeps strands/skirt panels from grazing the
         // collider surface when the body moves between frames.
         hitRadius: Math.max(0.02, Math.min(0.05 * perMeter, len * 0.35)) + 0.006 * perMeter,
@@ -277,6 +282,28 @@ export function buildSpringRig(mmd, opts = {}) {
       group: mc.group === undefined ? 0 : mc.group,
       mask: mc.mask === undefined ? 0xffff : mc.mask,
       role: 'mesh',
+    })
+  }
+
+  // Optional plane colliders (VRM-style): the spring point is kept on the
+  // positive side of the plane by radius + hitRadius. Planes are useful for
+  // flat backstops (table/floor/large cloth panels) where a capsule is a poor fit.
+  for (const pc of (opts.planeColliders || mmd.planeColliders) || []) {
+    if (!pc || !(pc.radius >= 0)) continue
+    const b = pc.bone
+    if (!(b >= 0 && b < n)) continue
+    colliders.push({
+      bone: b,
+      local: pc.local || [0, 0, 0],
+      center: pc.center || pos[b],
+      normal: unit3(pc.normal || [0, 1, 0]),
+      axis: [0, 1, 0],
+      radius: pc.radius || 0,
+      half: 0,
+      group: pc.group === undefined ? 0 : pc.group,
+      mask: pc.mask === undefined ? 0xffff : pc.mask,
+      role: 'plane',
+      plane: true,
     })
   }
 
@@ -413,6 +440,7 @@ export function createSpringSolver(THREE, rig, bones) {
     ...col,
     worldCenter: new Vector3(),
     worldAxis: new Vector3(0, 1, 0),
+    worldNormal: new Vector3(0, 1, 0),
   }))
 
   const solver = {
@@ -454,6 +482,9 @@ export function createSpringSolver(THREE, rig, bones) {
       const m = bone.matrixWorld
       col.worldCenter.set(col.local[0], col.local[1], col.local[2]).applyMatrix4(m)
       col.worldAxis.set(col.axis[0], col.axis[1], col.axis[2]).transformDirection(m).normalize()
+      if (col.plane) {
+        col.worldNormal.set(col.normal[0], col.normal[1], col.normal[2]).transformDirection(m).normalize()
+      }
     },
 
     update(dt) {
@@ -517,6 +548,12 @@ export function createSpringSolver(THREE, rig, bones) {
         // 4. push out of the colliders
         for (const ci of j.def.colliders) {
           const col = colliders[ci]
+          if (col.plane) {
+            c.copy(b).sub(col.worldCenter)
+            const distance = c.dot(col.worldNormal) - (col.radius + j.def.hitRadius)
+            if (distance < 0) b.addScaledVector(col.worldNormal, -distance)
+            continue
+          }
           c.copy(b).sub(col.worldCenter)
           if (col.half > 0) {
             const t = Math.max(-col.half, Math.min(col.half, c.dot(col.worldAxis)))
@@ -525,6 +562,31 @@ export function createSpringSolver(THREE, rig, bones) {
           const dist = c.length()
           const need = col.radius + j.def.hitRadius
           if (dist > 1e-6 && dist < need) b.addScaledVector(c.divideScalar(dist), need - dist)
+        }
+
+        // 4b. VRM-style cone limit around the rest direction: collision and
+        // spring force may swing a joint far past its natural cone, which is
+        // where skirts/hair tunnel into the body. Clamp the direction instead of
+        // relying on stiffness alone.
+        if (j.def.limit > 0 && j.def.limit < Math.PI) {
+          toDir.copy(b).sub(head)
+          const lengthToB = toDir.length()
+          if (lengthToB > 1e-6) {
+            toDir.divideScalar(lengthToB)
+            const cosine = Math.min(1, Math.max(-1, toDir.dot(restDir)))
+            const angleFromRest = Math.acos(cosine)
+            if (angleFromRest > j.def.limit) {
+              if (angleFromRest > Math.PI - 1e-3) {
+                v.set(0, 1, 0).cross(restDir)
+                if (v.lengthSq() < 1e-6) v.set(1, 0, 0).cross(restDir)
+              } else {
+                v.copy(toDir).cross(restDir)
+              }
+              v.normalize()
+              toDir.applyAxisAngle(v, angleFromRest - j.def.limit)
+              b.copy(head).addScaledVector(toDir, lengthToB)
+            }
+          }
         }
 
         // 5. keep the joint on its leash: at most ~2 segments from the head, and
