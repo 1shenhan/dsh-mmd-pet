@@ -24,20 +24,31 @@
     pointer-events: none; text-align: center;
   }
   #say.on { opacity: 1; transform: translateX(-50%) scale(1); }
+  #facesWrap {
+    position: fixed; left: 6px; right: 6px; bottom: 6px; z-index: 6;
+    display: none; --face-size: 28px;
+  }
+  #facesWrap.on { display: block; }
+  #facesGrip {
+    height: 12px; margin: 0 4px -4px; cursor: ns-resize; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #facesGrip::after {
+    content: ""; width: 46px; height: 4px; border-radius: 2px;
+    background: rgba(255,255,255,.28);
+  }
   #faces {
-    position: fixed; left: 6px; right: 6px; bottom: 6px;
-    display: none; gap: 4px; align-items: center;
+    display: flex; gap: 4px; align-items: center;
     padding: 5px 6px; border-radius: 12px;
     background: rgba(20,22,28,.42); backdrop-filter: blur(6px);
-    overflow-x: auto; scrollbar-width: none; z-index: 6;
+    overflow-x: auto; scrollbar-width: none;
   }
   #faces::-webkit-scrollbar { display: none; }
-  #faces.on { display: flex; }
   #faces button {
-    flex: 0 0 auto; width: 28px; height: 28px; padding: 0;
+    flex: 0 0 auto; width: var(--face-size, 28px); height: var(--face-size, 28px); padding: 0;
     border-radius: 8px; border: 1px solid transparent;
     background: rgba(255,255,255,.08); color: #fff;
-    font-size: 15px; line-height: 1; cursor: pointer;
+    font-size: calc(var(--face-size, 28px) * .54); line-height: 1; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
   }
   #faces button:hover { background: rgba(255,255,255,.18); }
@@ -103,7 +114,10 @@
 <canvas id="c"></canvas>
 <div id="status"><div class="ring"></div><div id="statusText">加载中…</div><pre id="statusDetail"></pre></div>
 <div id="say"></div>
-<div id="faces"></div>
+<div id="facesWrap">
+  <div id="facesGrip" title="拖动调整表情栏大小，双击复位"></div>
+  <div id="faces"></div>
+</div>
 <button id="gear" type="button" title="设置">⚙</button>
 <div id="panel">
   <label><input type="checkbox" id="optGizmo"> 显示坐标轴</label>

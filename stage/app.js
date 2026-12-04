@@ -508,8 +508,51 @@ function buildExpressionBar() {
     button.addEventListener('click', () => setExpression(item.id))
     bar.append(button)
   }
-  bar.classList.add('on')
+  document.getElementById('facesWrap')?.classList.add('on')
   setExpression('neutral')
+}
+
+/**
+ * The expression bar at the bottom can be resized by dragging its grip
+ * (double-click resets). The size is per browser, not per model.
+ */
+function wireFacesResize() {
+  const wrap = document.getElementById('facesWrap')
+  const grip = document.getElementById('facesGrip')
+  if (!wrap || !grip) return
+  const KEY = 'mmd-pet.faceSize'
+  const DEFAULT = 28
+  const MIN = 24
+  const MAX = 64
+  const clampSize = value => Math.min(MAX, Math.max(MIN, value))
+  const saved = Number(localStorage.getItem(KEY))
+  let size = Number.isFinite(saved) && saved >= MIN && saved <= MAX ? saved : DEFAULT
+  const apply = value => {
+    size = clampSize(value)
+    wrap.style.setProperty('--face-size', size + 'px')
+  }
+  apply(size)
+  let drag = null
+  grip.addEventListener('pointerdown', event => {
+    event.preventDefault()
+    drag = { y: event.clientY, size }
+    try { grip.setPointerCapture?.(event.pointerId) } catch { /* synthetic pointers */ }
+  })
+  grip.addEventListener('pointermove', event => {
+    if (!drag) return
+    apply(drag.size + (drag.y - event.clientY))
+  })
+  const end = () => {
+    if (!drag) return
+    drag = null
+    localStorage.setItem(KEY, String(Math.round(size)))
+  }
+  grip.addEventListener('pointerup', end)
+  grip.addEventListener('pointercancel', end)
+  grip.addEventListener('dblclick', () => {
+    apply(DEFAULT)
+    localStorage.setItem(KEY, String(DEFAULT))
+  })
 }
 
 function morphIndex(names) {
@@ -1327,6 +1370,7 @@ const optGizmo = document.getElementById('optGizmo')
 const resetButton = document.getElementById('btnReset')
 
 gearButton?.addEventListener('click', () => panelEl?.classList.toggle('on'))
+wireFacesResize()
 optGizmo?.addEventListener('change', () => setGizmo(optGizmo.checked))
 resetButton?.addEventListener('click', resetView)
 document.getElementById('btnPhys')?.addEventListener('click', () => {
